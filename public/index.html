@@ -1,0 +1,94 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PlaceMate: placement prep</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#14231c;--mut:#5d6f66;--line:#dbe4df;--pri:#0f6b4f;--hot:#e8590c;--bad:#c92a2a;--ok:#2b8a3e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1713;--card:#17221c;--ink:#e8f0ec;--mut:#9bb0a5;--line:#2a3a31;--pri:#3ecf9b;--hot:#ff922b;--bad:#ff6b6b;--ok:#69db7c;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:'Bricolage Grotesque',sans-serif;margin:0 0 .5rem;letter-spacing:-.02em}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:16px;align-items:center}
+nav button{background:none;border:0;padding:10px 12px;color:var(--mut);font:600 14px Inter;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
+nav button.on{color:var(--pri);border-color:var(--pri)}nav .sp{flex:1}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;margin:4px 0 10px}
+.btn{background:var(--pri);color:var(--bg);border:0;border-radius:8px;padding:9px 16px;font:600 14px Inter;cursor:pointer}.btn.alt{background:none;color:var(--pri);border:1px solid var(--pri)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.big{font:800 2.4rem 'Bricolage Grotesque';line-height:1}.mut{color:var(--mut)}a{color:var(--pri)}
+.streak .big{color:var(--hot);font-size:3.4rem}.warn{background:#fff3bf;color:#5f3b00;border-radius:8px;padding:12px;margin-bottom:14px;font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.chip{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line);margin:2px}.chip.g{background:var(--pri);color:var(--bg);border-color:var(--pri)}
+.Easy{color:var(--ok)}.Medium{color:var(--hot)}.Hard{color:var(--bad)}.bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pri)}
+.opt{display:block;width:100%;text-align:left;margin:6px 0;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;cursor:pointer;font:inherit}.opt.ok{border-color:var(--ok);background:rgba(43,138,62,.2)}.opt.no{border-color:var(--bad);background:rgba(201,42,42,.2)}
+#auth{max-width:380px;margin:8vh auto}#cv{background:#fff;color:#111;padding:24px;border-radius:8px;white-space:pre-wrap}
+@media print{body>*:not(#print){display:none}#print{display:block!important}}
+input.bad{border-color:var(--bad);outline:2px solid var(--bad)}
+.fe{display:block;color:var(--bad);font-size:13px;margin:-6px 0 8px}
+#ps{display:block;font-size:13px;font-weight:600;margin:-6px 0 8px}.ps0{color:var(--bad)}.ps1{color:var(--ok)}
+.pw{position:relative;display:block;margin:4px 0 10px}.pw input{margin:0;padding-right:44px}
+.pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--pri);font:600 13px Inter;cursor:pointer;padding:6px}
+</style></head><body>
+<div id="auth" class="wrap" hidden><div class="card"><h1>PlaceMate</h1><p class="mut" id="amsg">Log in to continue your placement prep.</p>
+<div id="nf" hidden><label>Name<input id="n"><small class="fe" id="en"></small></label><label>Target role<select id="tr"></select></label></div>
+<label>Email<input id="e" type="email"><small class="fe" id="ee"></small></label>
+<label>Password<span class="pw"><input id="p" type="password"><button type="button" id="tg" aria-label="Show password"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span><small class="fe" id="ep"></small><small id="ps"></small></label>
+<p id="err" style="color:var(--bad)"></p><button class="btn" id="go">Log in</button> <button class="btn alt" id="sw">Create account</button></div></div>
+<div id="app" class="wrap" hidden><nav id="nav"></nav><div id="main"></div></div><div id="print" hidden></div>
+<script>
+const $=s=>document.querySelector(s);let T=localStorage.token,U=JSON.parse(localStorage.user||'null'),reg=false,CH=[];
+const api=async(p,m='GET',b)=>{const r=await fetch('/api'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b&&JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(r.status===401&&T){out();throw Error(j.error)}if(!r.ok){const e=Error(j.error||'Request failed');e.fields=j.errors;e.code=j.code;throw e}return j};
+const out=()=>{localStorage.clear();T=U=null;boot()};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function boot(){$('#auth').hidden=!!T;$('#app').hidden=!T;if(!T){$('#tr').innerHTML=(await(await fetch('/api/roleslist')).json()).map(r=>`<option>${r}`).join('');return}
+ nav();show('dash')}
+$('#sw').onclick=()=>{reg=!reg;$('#nf').hidden=!reg;$('#go').textContent=reg?'Create account':'Log in';$('#sw').textContent=reg?'I have an account':'Create account';$('#amsg').textContent=reg?'Set up your profile to get a personal plan.':'Log in to continue your placement prep.';['n','e','p'].forEach(i=>{mark(i,'');delete $('#'+i).dataset.t});$('#err').textContent='';strength()};
+const RULES={n:v=>v.trim()?'':'Name is required',e:v=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)?'':'Enter a valid email address',p:v=>v.length>=6?'':'Password must be at least 6 characters'};
+const FE={n:'en',e:'ee',p:'ep'},MAP={name:'n',email:'e',password:'p'};
+const mark=(id,msg)=>{$('#'+id).classList.toggle('bad',!!msg);$('#'+FE[id]).textContent=msg};
+const check=id=>{const m=RULES[id]($('#'+id).value);mark(id,m);return m};
+function strength(){const v=$('#p').value,k=[/[a-z]/,/[A-Z]/,/\d/,/[^\w\s]/].filter(x=>x.test(v)).length,ok=v.length>=8&&k>=3;
+ $('#ps').className='ps'+(ok?1:0);$('#ps').textContent=!reg||!v?'':ok?'Strong password':'Weak password: use 8+ characters with upper, lower, number and symbol'}
+['n','e','p'].forEach(id=>{const el=$('#'+id);
+ el.addEventListener('blur',()=>{if(el.value||el.dataset.t){el.dataset.t=1;if(reg||id!=='n')check(id)}});
+ el.addEventListener('input',()=>{if(el.dataset.t&&(reg||id!=='n'))check(id);if(id==='p')strength()})});
+$('#go').onclick=async()=>{const ids=reg?['n','e','p']:['e','p'];
+ if(ids.map(check).some(Boolean)){$('#err').textContent='';return}
+ try{const j=await api(reg?'/register':'/login','POST',{name:$('#n').value,email:$('#e').value,password:$('#p').value,target_role:$('#tr').value});T=j.token;U=j.user;localStorage.token=T;localStorage.user=JSON.stringify(U);boot()}
+ catch(x){if(x.code==='no_user'){mark('e',"User doesn't exist");$('#err').innerHTML='Create an account to continue: <a href="#" id="mk">Sign up</a>';$('#mk').onclick=ev=>{ev.preventDefault();$('#sw').click()}}else if(x.fields){for(const[k,m]of Object.entries(x.fields))mark(MAP[k],m);$('#err').textContent=''}else $('#err').textContent=x.message}};
+const TABS={dash:'Dashboard',code:'Coding',apt:'Aptitude',itv:'Interview',res:'Resume',roles:'Roles & skill gaps'};
+function nav(){$('#nav').innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-k="${k}">${v}</button>`).join('')+`<span class="sp"></span><span class="mut">${esc(U.name)}</span><button id="lo">Log out</button>`;
+ $('#nav').onclick=e=>{if(e.target.dataset.k)show(e.target.dataset.k);if(e.target.id==='lo')out()}}
+async function show(k){document.querySelectorAll('nav [data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===k));CH.forEach(c=>c.destroy());CH=[];$('#main').innerHTML='<p class="mut">Loading…</p>';try{await V[k]()}catch(x){$('#main').innerHTML=`<p style="color:var(--bad)">${esc(x.message)}</p>`}}
+const chart=(id,cfg)=>CH.push(new Chart($(id),cfg));
+const V={
+async dash(){const s=await api('/dashboard');
+ const msg=s.idle===null?'You have not practiced yet. Solve one problem today to start your streak.':s.idle>=2?`You have been away for ${s.idle} days. Do one quick question today to restart your streak.`:s.idle===1?'You have not practiced today. Solve something to keep your streak alive.':'';
+ $('#main').innerHTML=`${msg?`<div class="warn">${msg}</div>`:''}${s.weak.length?`<div class="warn">Weak topics (below 60% accuracy): ${s.weak.join(', ')}</div>`:''}
+ <div class="grid"><div class="card streak"><div class="big">${s.streak}</div>day streak<br><span class="mut">Best: ${s.best} days</span></div>
+ <div class="card"><div class="big">${s.coding}</div>coding problems solved</div><div class="card"><div class="big">${s.mcq?Math.round(100*s.mcqok/s.mcq):0}%</div>aptitude accuracy (${s.mcq} answered)</div>
+ <div class="card"><div class="big">${s.ready}%</div>placement readiness<div class="bar"><i style="width:${s.ready}%"></i></div></div></div>
+ <div class="grid"><div class="card"><h3>Practice in the last 14 days</h3><canvas id="c1"></canvas></div><div class="card"><h3>Accuracy by topic</h3>${s.topics.length?'<canvas id="c2"></canvas>':'<p class="mut">Answer questions to see topic accuracy.</p>'}</div></div>`;
+ const col=getComputedStyle(document.body).getPropertyValue('--pri');
+ chart('#c1',{type:'bar',data:{labels:s.last14.map(x=>x.d),datasets:[{label:'Activities',data:s.last14.map(x=>x.c),backgroundColor:col}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+ if(s.topics.length)chart('#c2',{type:'bar',data:{labels:s.topics.map(x=>x.topic),datasets:[{label:'Accuracy %',data:s.topics.map(x=>x.acc),backgroundColor:col}]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{max:100,beginAtZero:true}}}})},
+async code(){const P=await api('/problems'),tp=[...new Set(P.map(p=>p.topic))];
+ $('#main').innerHTML=`<div class="card"><h2>LeetCode practice</h2><p class="mut">Solve on LeetCode, then mark it here to log your streak. ${P.filter(p=>p.solved).length}/${P.length} done. LeetCode 75: ${P.filter(p=>p.lc75&&p.solved).length}/${P.filter(p=>p.lc75).length}.</p><select id="g"><option value="">All problems</option><option value="1">LeetCode 75 only</option></select><select id="f"><option value="">All topics</option>${tp.map(t=>`<option>${t}`).join('')}</select><div id="l"></div></div>`;
+ const draw=()=>{$('#l').innerHTML=P.filter(p=>(!$('#f').value||p.topic===$('#f').value)&&(!$('#g').value||p.lc75)).map(p=>`<div class="row"><div><a href="${p.url}" target="_blank" rel="noopener">${p.lc_no?p.lc_no+'. ':''}${esc(p.title)}</a><br><span class="chip">${p.topic}</span>${p.lc75?'<span class="chip g">LC75</span>':''}<span class="${p.difficulty}">${p.difficulty}</span></div>${p.solved?'<span class="chip g">Solved</span>':`<button class="btn alt" data-id="${p.id}">Mark solved</button>`}</div>`).join('')};
+ draw();$('#f').onchange=draw;$('#g').onchange=draw;$('#l').onclick=async e=>{const id=e.target.dataset.id;if(!id)return;await api(`/problems/${id}/solve`,'POST');P.find(p=>p.id==id).solved=true;draw()}},
+async apt(){const q=await api('/mcq/next');
+ $('#main').innerHTML=`<div class="card"><span class="chip">${q.topic}</span><h3>${esc(q.q)}</h3>${q.options.map((o,i)=>`<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')}<div id="x"></div></div>`;
+ $('.card').onclick=async e=>{const i=e.target.dataset.i;if(i===undefined||$('#x').innerHTML)return;const r=await api(`/mcq/${q.id}/answer`,'POST',{choice:i});const b=document.querySelectorAll('.opt');b[r.answer].classList.add('ok');if(!r.correct)b[i].classList.add('no');
+  $('#x').innerHTML=`<p><b>${r.correct?'Correct.':'Not quite.'}</b> ${esc(r.expl)}</p><button class="btn" id="nx">Next question</button>`;$('#nx').onclick=()=>show('apt')}},
+async itv(){const I=await api('/interview');$('#main').innerHTML=`<div class="card"><h2>Interview question bank</h2><p class="mut">Answer each out loud, then mark it practiced.</p>${I.map(i=>`<div class="row"><div><span class="chip">${i.category}</span><b>${esc(i.q)}</b><br><span class="mut">Tip: ${esc(i.tip)}</span></div>${i.done?'<span class="chip g">Practiced</span>':`<button class="btn alt" data-id="${i.id}">Practiced</button>`}</div>`).join('')}</div>`;
+ $('.card').onclick=async e=>{if(e.target.dataset.id){await api(`/interview/${e.target.dataset.id}/done`,'POST');show('itv')}}},
+async res(){const R=await(await fetch('/api/roleslist')).json();
+ $('#main').innerHTML=`<div class="card"><h2>Resume analyzer</h2><select id="ro">${R.map(r=>`<option ${r===U.target_role?'selected':''}>${r}`).join('')}</select><textarea id="rt" rows="9" placeholder="Paste your resume text here"></textarea><button class="btn" id="an">Analyze resume</button><div id="out"></div></div>
+ <div class="card"><h2>Resume builder</h2><div class="grid"><div><input id="b1" placeholder="Full name" value="${esc(U.name)}"><input id="b2" placeholder="Email, phone, LinkedIn"><input id="b3" placeholder="Skills (comma separated)"></div><div><textarea id="b4" rows="3" placeholder="Education"></textarea><textarea id="b5" rows="3" placeholder="Projects (one per line, with impact)"></textarea></div></div><button class="btn" id="pr">Print / save as PDF</button></div>`;
+ $('#an').onclick=async()=>{const r=await api('/resume/analyze','POST',{text:$('#rt').value,role:$('#ro').value});
+  $('#out').innerHTML=`<h3>Score: ${r.score}/100</h3><div class="bar"><i style="width:${r.score}%"></i></div><p>Found: ${r.found.map(s=>`<span class="chip g">${s}</span>`).join('')||'none'}</p><p>Missing for this role: ${r.missing.map(s=>`<span class="chip">${s}</span>`).join('')||'none'}</p>${r.tips.length?'<b>Fix next</b><ul>'+r.tips.map(t=>`<li>${t}</li>`).join('')+'</ul>':'<p>Structure looks solid.</p>'}`};
+ $('#pr').onclick=()=>{const v=i=>esc($('#b'+i).value);$('#print').innerHTML=`<div id="cv"><h1>${v(1)}</h1>${v(2)}\n\n<b>SKILLS</b>\n${v(3)}\n\n<b>EDUCATION</b>\n${v(4)}\n\n<b>PROJECTS</b>\n${v(5)}</div>`;$('#print').hidden=false;print();$('#print').hidden=true}},
+async roles(){const R=await api('/roles');$('#main').innerHTML=`<div class="card"><h2>Role matches</h2><p class="mut">Based on your analyzed resume skills and solved problems. Analyze your resume to improve accuracy.</p>${R.map(r=>`<div class="row" style="display:block"><b>${r.role}</b> <span class="mut">${r.match}% match</span><div class="bar"><i style="width:${r.match}%"></i></div><div>${r.missing.slice(0,6).map(s=>`<span class="chip">learn: ${s}</span>`).join('')}</div></div>`).join('')}</div>`}};
+const EYE='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',OFF='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+$('#tg').onclick=()=>{const p=$('#p'),s=p.type==='password';p.type=s?'text':'password';$('#tg').innerHTML=s?OFF:EYE;$('#tg').setAttribute('aria-label',s?'Hide password':'Show password')};
+boot();
+</script></body></html>
