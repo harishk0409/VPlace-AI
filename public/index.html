@@ -28,6 +28,7 @@ input.bad{border-color:var(--bad);outline:2px solid var(--bad)}
 .pw{position:relative;display:block;margin:4px 0 10px}.pw input{margin:0;padding-right:44px}
 .pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--pri);font:600 13px Inter;cursor:pointer;padding:6px}
 .opt.sel{border-color:var(--pri);background:rgba(15,107,79,.18)}details{margin-top:8px}summary{cursor:pointer;color:var(--pri);font-weight:600}
+button.chip{cursor:pointer;font:600 13px Inter;padding:7px 14px;margin:0}
 </style></head><body>
 <div id="auth" class="wrap" hidden><div class="card"><h1>PlaceMate</h1><p class="mut" id="amsg">Log in to continue your placement prep.</p>
 <div id="nf" hidden><label>Name<input id="n"><small class="fe" id="en"></small></label><label>Target role<select id="tr"></select></label></div>
@@ -37,7 +38,7 @@ input.bad{border-color:var(--bad);outline:2px solid var(--bad)}
 <div id="app" class="wrap" hidden><nav id="nav"></nav><div id="main"></div></div><div id="print" hidden></div>
 <script>
 const $=s=>document.querySelector(s);let T=localStorage.token,U=JSON.parse(localStorage.user||'null'),reg=false,CH=[];
-const api=async(p,m='GET',b)=>{const r=await fetch('/api'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b&&JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(r.status===401&&T){out();throw Error(j.error)}if(!r.ok){const e=Error(j.error||'Request failed');e.fields=j.errors;e.code=j.code;throw e}return j};
+const api=async(p,m='GET',b)=>{const r=await fetch('/api'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b&&JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(r.status===401&&T){out();throw Error(j.error)}if(!r.ok){const e=Error(j.error||(r.status===404?'Server is outdated: replace server.js and restart it':'Request failed'));e.fields=j.errors;e.code=j.code;throw e}return j};
 const out=()=>{localStorage.clear();T=U=null;boot()};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function boot(){$('#auth').hidden=!!T;$('#app').hidden=!T;if(!T){$('#tr').innerHTML=(await(await fetch('/api/roleslist')).json()).map(r=>`<option>${r}`).join('');return}
@@ -63,16 +64,16 @@ async function show(k){document.querySelectorAll('nav [data-k]').forEach(b=>b.cl
 const chart=(id,cfg)=>CH.push(new Chart($(id),cfg));
 let P=[],APT='prac',TEST=null,TMR=null;
 const toast=m=>{let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','alert');t.style.cssText='position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--bad);color:#fff;padding:10px 16px;border-radius:8px;z-index:9';document.body.appendChild(t)}t.textContent=m;t.hidden=false;clearTimeout(t._t);t._t=setTimeout(()=>t.hidden=true,4000)};
-const drawP=()=>{const f=$('#f').value,g=$('#g').value,n=P.filter(p=>p.solved).length,l=P.filter(p=>p.lc75);
- $('#pg').textContent=`Solve on LeetCode, then mark it here. Click Solved again to undo a misclick. ${n}/${P.length} done. LeetCode 75: ${l.filter(p=>p.solved).length}/${l.length}. Revision list: ${P.filter(p=>p.revision).length}.`;
- $('#l').innerHTML=P.filter(p=>(!f||p.topic===f)&&(!g||(g==='lc75'?p.lc75:g==='rev'?p.revision:!p.solved))).map(p=>`<div class="row"><div><a href="${p.url}" target="_blank" rel="noopener">${p.lc_no?p.lc_no+'. ':''}${esc(p.title)}</a><br><span class="chip">${p.topic}</span>${p.lc75?'<span class="chip g">LC75</span>':''}<span class="${p.difficulty}">${p.difficulty}</span></div><div><button class="btn alt" data-act="rev" data-id="${p.id}">${p.revision?'★ Revision':'☆ Revise'}</button> <button class="btn${p.solved?'':' alt'}" data-act="solve" data-id="${p.id}" title="${p.solved?'Click to mark as unsolved':'Mark as solved'}">${p.solved?'✓ Solved':'Mark solved'}</button></div></div>`).join('')||'<p class="mut">Nothing here.</p>'};
+const prog=()=>{const n=P.filter(p=>p.solved).length,l=P.filter(p=>p.lc75);$('#pg').textContent=`Solve on LeetCode, then mark it here. Click Solved again to undo a misclick. ${n}/${P.length} done. LeetCode 75: ${l.filter(p=>p.solved).length}/${l.length}. Revision list: ${P.filter(p=>p.revision).length}.`};
+const drawP=()=>{const f=$('#f').value,g=$('#g').value;prog();
+ $('#l').innerHTML=P.filter(p=>(!f||p.topic===f)&&(!g||(g==='lc75'?p.lc75:g==='rev'?p.revision:!p.solved))).map(p=>`<div class="row"><div><a href="${p.url}" target="_blank" rel="noopener">${p.lc_no?p.lc_no+'. ':''}${esc(p.title)}</a><br><span class="chip">${p.topic}</span>${p.lc75?'<span class="chip g">LC75</span>':''}<span class="${p.difficulty}">${p.difficulty}</span></div><div><button class="btn alt" data-act="rev" data-id="${p.id}">${p.revision?'★ Revision':'☆ Revise'}</button> <button class="${p.solved?'chip g':'btn alt'}" data-act="solve" data-id="${p.id}" title="Click to toggle">${p.solved?'Solved':'Mark as solved'}</button></div></div>`).join('')||'<p class="mut">Nothing here.</p>'};
 const prac=async()=>{const q=await api('/mcq/next');$('#am').innerHTML=`<div class="card"><span class="chip">${q.topic}</span><h3>${esc(q.q)}</h3>${q.options.map((o,i)=>`<button class="opt" data-act="ans" data-id="${q.id}" data-i="${i}">${esc(o)}</button>`).join('')}<p><button class="btn alt" data-act="hint" data-h="${esc(q.hint||'No hint for this one.')}">💡 Hint</button></p><p id="hx" class="mut"></p><div id="x"></div></div>`};
 const testIntro=()=>{$('#am').innerHTML=`<div class="card"><h3>Aptitude test</h3><p class="mut">Up to 10 random questions, 10 minutes. No hints or feedback until you submit; unanswered questions count as wrong.</p><button class="btn" data-act="start">Start test</button></div>`};
 const renderTest=()=>{$('#am').innerHTML=`<div class="card"><b>Time left: <span id="tm">10:00</span></b></div>`+TEST.qs.map((x,n)=>`<div class="card" data-q="${x.id}"><span class="chip">${x.topic}</span><h3>${n+1}. ${esc(x.q)}</h3>${x.options.map((o,i)=>`<button class="opt" data-act="pick" data-id="${x.id}" data-i="${i}">${esc(o)}</button>`).join('')}</div>`).join('')+`<button class="btn" data-act="submit">Submit test</button>`};
 const tick=()=>{const el=$('#tm');if(!el||!TEST){clearInterval(TMR);return}const s=Math.max(0,Math.round((TEST.end-Date.now())/1000));el.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(!s)ACT.submit()};
 const ACT={
- async solve(b){const j=await api(`/problems/${b.dataset.id}/solve`,'POST');P.find(p=>p.id==b.dataset.id).solved=j.solved;drawP()},
- async rev(b){const j=await api(`/problems/${b.dataset.id}/revision`,'POST');P.find(p=>p.id==b.dataset.id).revision=j.revision;drawP()},
+ async solve(b){const j=await api(`/problems/${b.dataset.id}/solve`,'POST');if(typeof j.solved!=='boolean')throw Error('Server is outdated: replace server.js, stop all node processes and run npm start again');P.find(p=>p.id==b.dataset.id).solved=j.solved;b.className=j.solved?'chip g':'btn alt';b.textContent=j.solved?'Solved':'Mark as solved';prog()},
+ async rev(b){const j=await api(`/problems/${b.dataset.id}/revision`,'POST');if(typeof j.revision!=='boolean')throw Error('Server is outdated: replace server.js, stop all node processes and run npm start again');P.find(p=>p.id==b.dataset.id).revision=j.revision;drawP()},
  mode(b){APT=b.dataset.m;clearInterval(TMR);show('apt')},
  hint(b){$('#hx').textContent='💡 '+b.dataset.h},
  async ans(b){const c=$('#am .card');if(c.dataset.done)return;c.dataset.done=1;try{const r=await api(`/mcq/${b.dataset.id}/answer`,'POST',{choice:b.dataset.i});const o=document.querySelectorAll('#am .opt');o[r.answer].classList.add('ok');if(!r.correct)o[b.dataset.i].classList.add('no');
