@@ -18,7 +18,7 @@ const ROLES={
 'DevOps Engineer':['linux','docker','kubernetes','aws','ci/cd','jenkins','terraform','git','bash','monitoring'],
 'QA / Test Engineer':['selenium','testing','java','python','sql','api testing','postman','automation','jira']};
 const TOPIC_SKILL={Arrays:'data structures',Strings:'algorithms',Stacks:'data structures','Linked List':'data structures',Trees:'data structures',Graphs:'algorithms',DP:'algorithms',Searching:'algorithms',Heaps:'data structures',Design:'system design'};
-const d=x=>x.toISOString().slice(0,10);
+const d=x=>x.toISOString().slice(0,25);
 const has=async(sql,p)=>(await db.query(sql,p)).rowCount>0;
 
 app.post('/api/register',wrap(async(q,r)=>{
@@ -65,9 +65,9 @@ app.post('/api/problems/:id/revision',auth,wrap(async(q,r)=>{const w=[q.uid,q.pa
 app.get('/api/mcq/next',auth,wrap(async(q,r)=>r.json((await db.query("select id,topic,q,options,hint from mcq order by (select count(*) from attempts a where a.user_id=$1 and a.kind='mcq' and a.ref_id=mcq.id),random() limit 1",[q.uid])).rows[0])));
 app.post('/api/mcq/:id/answer',auth,wrap(async(q,r)=>{const m=(await db.query('select * from mcq where id=$1',[q.params.id])).rows[0];if(!m)return r.sendStatus(404);const ok=+q.body.choice===m.answer;
  await db.query("insert into attempts(user_id,kind,ref_id,topic,correct) values($1,'mcq',$2,$3,$4)",[q.uid,m.id,m.topic,ok]);r.json({correct:ok,answer:m.answer,expl:m.expl})}));
-app.get('/api/mcq/test',auth,wrap(async(q,r)=>r.json((await db.query('select id,topic,q,options from mcq order by random() limit 10')).rows)));
+app.get('/api/mcq/test',auth,wrap(async(q,r)=>r.json((await db.query('select id,topic,q,options from mcq order by random() limit 25')).rows)));
 app.post('/api/mcq/test/submit',auth,wrap(async(q,r)=>{
- const ids=(Array.isArray(q.body.ids)?q.body.ids:[]).map(Number).filter(Number.isInteger).slice(0,10),a=q.body.answers||{};
+ const ids=(Array.isArray(q.body.ids)?q.body.ids:[]).map(Number).filter(Number.isInteger).slice(0,25),a=q.body.answers||{};
  if(!ids.length)return r.status(400).json({error:'No questions submitted'});
  const rows=(await db.query('select * from mcq where id=any($1)',[ids])).rows,by=Object.fromEntries(rows.map(x=>[x.id,x]));
  let score=0;const results=[];
