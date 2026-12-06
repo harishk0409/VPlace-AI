@@ -25,6 +25,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .diff{display:inline-block;margin-left:6px;font-weight:600;font-size:.82rem}
 .Easy,.diff.Easy{color:var(--ok)}.Medium,.diff.Medium{color:var(--hot)}.Hard,.diff.Hard{color:var(--bad)}
 .bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pri)}
+.role-item{padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;background:rgba(255,255,255,.015);transition:border-color .15s ease}
+.role-item:last-child{margin-bottom:0}
+.role-item:hover{border-color:var(--r-col,var(--pri))}
+.role-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
+.role-pct{font-weight:700;font-size:.9rem;color:var(--r-col,var(--pri))}
+.role-item .bar{margin-bottom:8px}
+.role-item .bar i{background:var(--r-col,var(--pri))}
+.role-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.skill-tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid color-mix(in srgb,var(--r-col,var(--pri)) 45%,transparent);background:color-mix(in srgb,var(--r-col,var(--pri)) 12%,transparent);color:var(--ink)}
 .opt{display:block;width:100%;text-align:left;margin:6px 0;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;cursor:pointer;font:inherit}.opt.ok{border-color:var(--ok);background:rgba(43,138,62,.2)}.opt.no{border-color:var(--bad);background:rgba(201,42,42,.2)}
 #auth{max-width:380px;margin:8vh auto}#cv{background:#fff;color:#111;padding:24px;border-radius:8px;white-space:pre-wrap}
 @media print{body>*:not(#print){display:none}#print{display:block!important}}
@@ -114,10 +123,7 @@ async code(){
  const patterns=[...new Set([...LC75_PATTERNS,...fromData])];
  $('#main').innerHTML=`<div class="card"><h2>LeetCode 75 Practice</h2><p class="mut" id="pg"></p><div class="grid"><label>Pattern<select id="pat"><option value="">All Patterns (${P.length})</option>${patterns.map(t=>{const cnt=P.filter(x=>x.topic===t).length;return`<option value="${esc(t)}">${esc(t)}${cnt?` (${cnt})`:''}</option>`}).join('')}</select></label><label>Status<select id="st"><option value="">All Status</option><option value="todo">Unsolved</option><option value="solved">Solved</option><option value="rev">Marked for Revision</option></select></label></div><div id="l"></div></div>`;
  $('#pat').onchange=$('#st').onchange=drawP;drawP()},
-async apt(){$('#main').innerHTML=`<div class="card"><button class="btn${APT==='prac'?'':' alt'}" data-act="mode" data-m="prac">Aptitude practice</button> <button class="btn${APT==='test'?'':' alt'}" data-act="mode" data-m="test">Aptitude test</button></div><div id="am"></div>`;APT==='prac'?await prac():testIntro()},
-async itv(){const I=await api('/interview');$('#main').innerHTML=`<div class="card"><h2>Interview question bank</h2><p class="mut">Answer out loud first, then open the sample answer. Click Practiced again to undo.</p>${I.map(i=>`<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:10px"><div><span class="chip">${i.category}</span><b>${esc(i.q)}</b><br><span class="mut">Tip: ${esc(i.tip)}</span></div><button class="btn${i.done?'':' alt'}" data-act="itv" data-id="${i.id}">${i.done?'✓ Practiced':'Practiced'}</button></div><details><summary>Show sample answer</summary><p>${esc(i.answer||'Answer coming soon.')}</p></details></div>`).join('')}</div>`},
-async res(){const R=await(await fetch('/api/roleslist')).json();
- $('#main').innerHTML=`<div class="card"><h2>Resume analyzer</h2><select id="ro">${R.map(r=>`<option ${r===U.target_role?'selected':''}>${r}`).join('')}</select>
+async apt(){$('#main').innerHTML=`<div class="card"><h2>Resume analyzer</h2><select id="ro">${R.map(r=>`<option ${r===U.target_role?'selected':''}>${r}</option>`).join('')}</select>
  <p><b>Upload your resume (PDF or DOCX, max 5 MB)</b></p><input id="rf" type="file" accept=".pdf,.docx"><button class="btn" id="up">Upload &amp; get AI suggestions</button>
  <details><summary>Or paste text instead</summary><textarea id="rt" rows="9" placeholder="Paste your resume text here"></textarea><button class="btn alt" id="an">Analyze pasted text</button></details><div id="out"></div></div>
  <div class="card"><h2>Resume builder</h2><div class="grid"><div><input id="b1" placeholder="Full name" value="${esc(U.name)}"><input id="b2" placeholder="Email, phone, LinkedIn"><input id="b3" placeholder="Skills (comma separated)"></div><div><textarea id="b4" rows="3" placeholder="Education"></textarea><textarea id="b5" rows="3" placeholder="Projects (one per line, with impact)"></textarea></div></div><button class="btn" id="pr">Print / save as PDF</button></div>`;
@@ -132,7 +138,12 @@ async res(){const R=await(await fetch('/api/roleslist')).json();
    if(!res.ok)throw Error(r.error||(res.status===404?'Server is outdated: replace server.js and restart it':'Upload failed'));
    show(r)}catch(x){$('#out').innerHTML='';toast(x.message)}};
  $('#pr').onclick=()=>{const v=i=>esc($('#b'+i).value);$('#print').innerHTML=`<div id="cv"><h1>${v(1)}</h1>${v(2)}\n\n<b>SKILLS</b>\n${v(3)}\n\n<b>EDUCATION</b>\n${v(4)}\n\n<b>PROJECTS</b>\n${v(5)}</div>`;$('#print').hidden=false;print();$('#print').hidden=true}},
-async roles(){const R=await api('/roles');$('#main').innerHTML=`<div class="card"><h2>Role matches</h2><p class="mut">Based on your analyzed resume skills and solved problems. Analyze your resume to improve accuracy.</p>${R.map(r=>`<div class="row" style="display:block"><b>${r.role}</b> <span class="mut">${r.match}% match</span><div class="bar"><i style="width:${r.match}%"></i></div><div>${r.missing.slice(0,6).map(s=>`<span class="chip">learn: ${s}</span>`).join('')}</div></div>`).join('')}</div>`}};
+async roles(){
+ const R=await api('/roles');
+ const PAL=['#38bdf8','#a78bfa','#f59e0b','#f472b6','#34d399','#fb923c'];
+ const fmtSkill=s=>{const k=String(s).trim().toLowerCase();if(k==='data structures'||k==='algorithms'||k==='data structures and algorithms')return 'dsa';return s};
+ $('#main').innerHTML=`<div class="card"><h2>Role matches</h2><p class="mut">Based on your analyzed resume skills and solved problems. Analyze your resume to improve accuracy.</p>${R.map((r,idx)=>{const col=PAL[idx%PAL.length];const tags=[...new Set(r.missing.slice(0,6).map(fmtSkill))];return`<div class="role-item" style="--r-col:${col}"><div class="role-head"><b>${esc(r.role)}</b><span class="role-pct">${r.match}% match</span></div><div class="bar"><i style="width:${r.match}%"></i></div><div class="role-chips">${tags.map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</div></div>`}).join('')}</div>`;
+}};
 
 const EYE='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',OFF='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 $('#tg').onclick=()=>{const p=$('#p'),s=p.type==='password';p.type=s?'text':'password';$('#tg').innerHTML=s?OFF:EYE;$('#tg').setAttribute('aria-label',s?'Hide password':'Show password')};
