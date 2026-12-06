@@ -73,7 +73,7 @@ const drawP=()=>{
     if(status==='rev'&&!p.revision)return false;
     return true;
   });
-  $('#l').innerHTML=filtered.map(p=>`<div class="row"><div><a href="${p.url}" target="_blank" rel="noopener">${p.lc_no?p.lc_no+'. ':''}${esc(p.title)}</a><br><span class="chip">${esc(p.topic)}</span><span class="chip g">LC75</span><span class="${p.difficulty}">${p.difficulty}</span></div><div><button class="btn alt" data-act="rev" data-id="${p.id}">${p.revision?'★ Revision':'☆ Revise'}</button> <button class="${p.solved?'chip g':'btn alt'}" data-act="solve" data-id="${p.id}" title="Click to toggle">${p.solved?'Solved':'Mark as solved'}</button></div></div>`).join('')||'<p class="mut">No problems match this filter.</p>';
+  $('#l').innerHTML=filtered.map(p=>`<div class="row"><div><a href="${p.url}" target="_blank" rel="noopener">${p.lc_no?p.lc_no+'. ':''}${esc(p.title)}</a><br><span class="chip">${esc(p.topic)}</span><span class="${p.difficulty}">${p.difficulty}</span></div><div><button class="btn alt" data-act="rev" data-id="${p.id}">${p.revision?'★ Revision':'☆ Revise'}</button> <button class="${p.solved?'chip g':'btn alt'}" data-act="solve" data-id="${p.id}" title="Click to toggle">${p.solved?'Solved':'Mark as solved'}</button></div></div>`).join('')||'<p class="mut">No problems match this filter.</p>';
 };
 
 const prac=async()=>{const q=await api('/mcq/next');$('#am').innerHTML=`<div class="card"><span class="chip">${q.topic}</span><h3>${esc(q.q)}</h3>${q.options.map((o,i)=>`<button class="opt" data-act="ans" data-id="${q.id}" data-i="${i}">${esc(o)}</button>`).join('')}<p><button class="btn alt" data-act="hint" data-h="${esc(q.hint||'No hint for this one.')}">💡 Hint</button></p><p id="hx" class="mut"></p><div id="x"></div></div>`};
