@@ -1,0 +1,19 @@
+-- Restore interview questions (safe to run more than once; only inserts when the table is empty)
+ALTER TABLE interview ADD COLUMN IF NOT EXISTS answer text;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM interview) THEN
+  ALTER SEQUENCE interview_id_seq RESTART WITH 1;
+  INSERT INTO interview(category,q,tip) VALUES
+('HR','Tell me about yourself.','Past → present → future in 60-90 seconds, tied to the role.'),
+('HR','Why should we hire you?','Match 2-3 of your strongest skills to the job description.'),
+('HR','Describe a conflict in a team and how you handled it.','Use STAR: Situation, Task, Action, Result.'),
+('HR','Where do you see yourself in 5 years?','Show growth aligned with the company.'),
+('Technical','Explain the difference between process and thread.','Memory space, context switching cost, communication.'),
+('Technical','What is normalization? Explain 1NF, 2NF, 3NF.','Give a small table example for each.'),
+('Technical','Explain OOP pillars with real examples.','Encapsulation, abstraction, inheritance, polymorphism.'),
+('Technical','HashMap vs TreeMap: internals and complexity?','Hash buckets O(1) avg vs red-black tree O(log n).'),
+('Technical','What happens when you type a URL in the browser?','DNS → TCP/TLS → HTTP → render.'),
+('Project','Walk me through your best project architecture.','Problem, stack, your contribution, a hard bug, outcome metrics.'),
+('Project','What would you improve in your project?','Scalability, tests, security — show self-awareness.'),
+('System','How would you design a URL shortener?','Hashing/base62, DB, cache, scaling reads.');
+END IF; END $$;
+UPDATE interview SET answer=v.a FROM (VALUES (1,'Hi, I''m <name>, a final-year <branch> student. I built <project> using <stack>, which taught me <skill>. I''m looking for a role where I can apply this and keep growing.'),(2,'I match your core requirements in <skills>, I ship projects end to end, and I learn fast. For example, <project and result>.'),(3,'Situation: we disagreed on <approach>. Task: deliver on time. Action: I listened, compared options with data, and we agreed on a trial. Result: <outcome>, and the team relationship improved.'),(4,'I want to become a strong engineer who owns features end to end, mentors juniors, and grows toward technical leadership in this company''s domain.'),(5,'A process has its own memory space; threads share their process''s memory and are cheaper to create and switch. Threads communicate easily but need synchronization; processes are isolated and safer.'),(6,'Normalization removes redundancy. 1NF: atomic values. 2NF: 1NF plus no partial dependency on part of a composite key. 3NF: 2NF plus no transitive dependency between non-key columns.'),(7,'Encapsulation: a bank account hides its balance behind methods. Abstraction: you drive a car without knowing the engine. Inheritance: Car extends Vehicle. Polymorphism: one draw() behaves differently per shape.'),(8,'HashMap uses hashing: O(1) average get/put, no ordering. TreeMap uses a red-black tree: O(log n), keys stay sorted, and it supports range queries like floorKey.'),(9,'DNS resolves the domain to an IP, a TCP connection is made (plus TLS for HTTPS), the browser sends an HTTP request, the server responds, and the browser parses HTML/CSS/JS and renders the page.'),(10,'State the problem, then the stack and layers (frontend, API, database), your own contribution, one hard bug you fixed, and a measurable result.'),(11,'Add automated tests, input validation and rate limiting, caching for hot queries, and indexing/pagination so it scales. Explain why each matters.'),(12,'Generate a unique ID (base62 of a counter or a hash), store id to URL in a database, redirect with 301/302, cache hot links in Redis, and scale reads with replicas and a CDN.')) v(id,a) WHERE interview.id=v.id;
