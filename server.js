@@ -38,6 +38,9 @@ const db=new Pool({connectionString:process.env.DATABASE_URL||'postgres://placem
 const SECRET=process.env.JWT_SECRET||'dev-secret-change-me';
 if(process.env.NODE_ENV==='production'&&(!process.env.JWT_SECRET||SECRET.length<32||SECRET==='dev-secret-change-me'))throw Error('Set a JWT_SECRET with at least 32 characters before starting in production');
 const app=express();app.disable('x-powered-by');app.use((q,r,n)=>{r.set('X-Content-Type-Options','nosniff');r.set('Referrer-Policy','strict-origin-when-cross-origin');r.set('X-Frame-Options','DENY');n()});app.use(express.json({limit:'1mb'}));app.use(express.static('public'));
+// Vercel serves files in public/ from its CDN and does not run express.static.
+// Redirect the site root to the static HTML entry point for Express deployments.
+app.get('/',(q,r)=>r.redirect(302,'/index.html'));
 const wrap=f=>(q,r)=>f(q,r).catch(e=>{console.error(e);r.status(500).json({error:'Server error'})});
 const auth=(q,r,n)=>{try{q.uid=jwt.verify((q.headers.authorization||'').slice(7),SECRET).id;n()}catch{r.status(401).json({error:'Please log in again'})}};
 const sess=u=>({token:jwt.sign({id:u.id},SECRET,{expiresIn:'30d'}),user:{id:u.id,name:u.name,email:u.email,target_role:u.target_role,dept:u.dept||null,programme:u.programme||null}});
