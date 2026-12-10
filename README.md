@@ -101,6 +101,36 @@ An admin can also send either report from Placement Cell to all students, at-ris
 
 Students can turn scheduled morning and evening reports on or off separately in Profile. Admin-triggered reports and targeted announcement emails are manual sends and remain under Placement Cell control. Times use `REPORT_TIMEZONE`, which defaults to `Asia/Kolkata`. Set `REPORT_MORNING_AT` and `REPORT_EVENING_AT` in `HH:mm` format to change them. The application process must remain online at the scheduled times. A unique database log prevents repeat sends after restarts; failed sends can be retried during the schedule window.
 
+## Vercel demo deployment with Render Postgres
+
+The Vercel Cron configuration sends the morning report at 07:00 and the evening report at 21:00 India time (01:30 and 15:30 UTC). Vercel Hobby runs scheduled jobs once per day with hour-level timing, so delivery may be delayed by up to about an hour. Vercel's `CRON_SECRET` protects both scheduled endpoints. The current in-process 30-second scheduler remains enabled for local/Docker deployments and is disabled automatically on Vercel.
+
+Before the first deploy, initialize the newly created, empty Render database once from PowerShell at the repository root. Copy the Render database's **External Database URL** and ensure it includes `?sslmode=require`; Vercel cannot use Render's private internal URL.
+
+```powershell
+$env:DATABASE_URL = Read-Host "Paste the Render External Database URL"
+node scripts/bootstrap-render-db.js
+Remove-Item Env:DATABASE_URL
+```
+
+The initializer applies `schema.sql` and migrations `002` through `021` in one transaction, and refuses to run if `public.users` already exists. Do not run it against a database containing data.
+
+In Vercel, import the GitHub repository and configure these environment variables for Production:
+
+| Key | Value |
+| --- | --- |
+| `DATABASE_URL` | Render **External Database URL**, with `sslmode=require` |
+| `JWT_SECRET` | A generated private value at least 32 characters long |
+| `CRON_SECRET` | A generated private value; Vercel sends it to the scheduled routes as a bearer token |
+| `GEMINI_API_KEY` | Optional; enables AI features |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` | Required for sending email; for Gmail, use `smtp.gmail.com`, your full Gmail address, and a Google App Password |
+| `SMTP_PORT` | `465` for implicit TLS (default) or `587` for STARTTLS |
+| `MAIL_FROM` | Optional sender label/address approved by your mail provider |
+| `REPORT_TIMEZONE` | Optional; defaults to `Asia/Kolkata` |
+| `REPORT_MORNING_AT`, `REPORT_EVENING_AT` | Optional; default to `07:00` and `21:00` |
+
+Set up the database before creating the Vercel project. After environment variables are saved, deploy the Production branch and verify `/api/health`, account registration/login, AI status, and one admin-triggered test email. Vercel Hobby's once-daily cron limit and hour-level timing are suitable for a short demo, not exact-time delivery. Render's free PostgreSQL database expires after 30 days; back up or migrate any data you want to retain.
+
 ## Configuration
 
 Copy `.env.example` to `.env` and set only the integrations you plan to use:
@@ -108,6 +138,7 @@ Copy `.env.example` to `.env` and set only the integrations you plan to use:
 | Variable | Purpose |
 | --- | --- |
 | `JWT_SECRET` | Signs student login tokens. Use a private random value with at least 32 characters for production. |
+| `CRON_SECRET` | Protects Vercel's scheduled email-report endpoints. |
 | `GEMINI_API_KEY` | Enables AI study plans, explanations, mock interviews and coaching. |
 | `GEMINI_MODEL` | Optional Gemini model override. |
 | `SMTP_HOST` | SMTP server for automated student email. |

@@ -357,5 +357,15 @@ Help with coding, aptitude, interviews, resumes and career questions. Keep answe
 app.get('/api/ai/status',auth,(q,r)=>r.json({on:aiOn()}));
 require('./engine')({app,db,auth,wrap,ROLES});
 const emailReports=require('./email-reports')(db);
+// Vercel Cron invokes these endpoints once per scheduled report; the secret
+// prevents external callers from triggering bulk email sends.
+app.get('/api/cron/reports/:kind',wrap(async(q,r)=>{
+ const secret=process.env.CRON_SECRET;
+ if(!secret||q.headers.authorization!==`Bearer ${secret}`)return r.sendStatus(401);
+ if(!['morning','evening'].includes(q.params.kind))return r.status(400).json({error:'Invalid report kind'});
+ const result=await emailReports.runScheduled(q.params.kind);
+ if(!result.enabled)return r.status(503).json({error:'Email is not configured'});
+ r.json(result);
+}));
 require('./public/admin-tools')(app,{db,auth,wrap,emailReports,aiOn,ask,asJSON});
 app.listen(process.env.PORT||3000,()=>{console.log('http://localhost:'+(process.env.PORT||3000));console.log('[ai] provider:',GEMINI?'Gemini ('+(process.env.GEMINI_MODEL||'gemini-2.5-flash')+')':anthropic?'Claude':'OFF (no GEMINI_API_KEY found)')});

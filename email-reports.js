@@ -117,13 +117,16 @@ module.exports = function startEmailReports(db) {
 
   async function run(kind, date) {
     const tx = mail;
-    if (!tx) return;
+    if (!tx) return { enabled: false, kind, date, sent: 0, failed: 0, skipped: 0 };
     const pref = kind === 'morning' ? 'email_morning' : 'email_evening';
     const rows = (await reportRows()).filter(row => row[pref]);
+    let sent = 0, failed = 0, skipped = 0;
     for (let i = 0; i < rows.length; i += 5) {
-      await Promise.allSettled(rows.slice(i, i + 5).map(row => sendOne(tx, row, date, kind)));
+      const results = await Promise.all(rows.slice(i, i + 5).map(row => sendOne(tx, row, date, kind)));
+      for (const result of results) result.status === 'sent' ? sent++ : result.status === 'failed' ? failed++ : skipped++;
     }
-    console.log(`[reports] ${kind} reports processed for ${date}`);
+    console.log(`[reports] ${kind} reports processed for ${date}: ${sent} sent, ${failed} failed, ${skipped} skipped`);
+    return { enabled: true, kind, date, matched: rows.length, sent, failed, skipped };
   }
 
   async function tick() {
@@ -139,11 +142,20 @@ module.exports = function startEmailReports(db) {
     } catch (e) { console.error('[reports] scheduler error:', e.message); }
     finally { running = false; }
   }
-  tick();
-  setInterval(tick, 30_000).unref();
-  console.log(`[reports] enabled for ${zone}: morning ${morningAt}, evening ${eveningAt}`);
+  // Vercel functions are request-driven; scheduled sends are invoked by Vercel Cron instead.
+  if (!process.env.VERCEL) {
+    tick();
+    setInterval(tick, 30_000).unref();
+    console.log(`[reports] enabled for ${zone}: morning ${morningAt}, evening ${eveningAt}`);
+  } else {
+    console.log(`[reports] Vercel Cron mode for ${zone}: morning ${morningAt}, evening ${eveningAt}`);
+  }
   return {
     status: () => ({ enabled: !!mail, sender: from, timezone: zone, morningAt, eveningAt }),
+    async runScheduled(kind) {
+      if (!['morning', 'evening'].includes(kind)) throw Error('Choose a morning target or evening performance report.');
+      return run(kind, dateParts.format(new Date()));
+    },
     async sendNow(userIds, kind, adminName) {
       if (!mail) throw Error('Email is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS first.');
       if (!['morning', 'evening'].includes(kind)) throw Error('Choose a morning target or evening performance report.');
