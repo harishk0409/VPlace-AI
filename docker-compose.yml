@@ -1,7 +1,64 @@
 services:
   db:
-    image: postgres:16
-    environment: {POSTGRES_USER: placement, POSTGRES_PASSWORD: placement, POSTGRES_DB: placement}
-    ports: ["5432:5432"]
-    volumes: ["./schema.sql:/docker-entrypoint-initdb.d/schema.sql", "pgdata:/var/lib/postgresql/data"]
-volumes: {pgdata: {}}
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: placement
+      POSTGRES_PASSWORD: placement
+      POSTGRES_DB: placement
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+      - ./migrations/002_leetcode75.sql:/docker-entrypoint-initdb.d/002_leetcode75.sql:ro
+      - ./migrations/003_features.sql:/docker-entrypoint-initdb.d/003_features.sql:ro
+      - ./migrations/004_catchup.sql:/docker-entrypoint-initdb.d/004_catchup.sql:ro
+      - ./migrations/005_aptitude_55.sql:/docker-entrypoint-initdb.d/005_aptitude_55.sql:ro
+      - ./migrations/006_restore_interview.sql:/docker-entrypoint-initdb.d/006_restore_interview.sql:ro
+      - ./migrations/007_engine.sql:/docker-entrypoint-initdb.d/007_engine.sql:ro
+      - ./migrations/008_admin_tools.sql:/docker-entrypoint-initdb.d/008_admin_tools.sql:ro
+      - ./migrations/009_performance.sql:/docker-entrypoint-initdb.d/009_performance.sql:ro
+      - ./migrations/010_email_reports.sql:/docker-entrypoint-initdb.d/010_email_reports.sql:ro
+      - ./migrations/011_student_programme.sql:/docker-entrypoint-initdb.d/011_student_programme.sql:ro
+      - ./migrations/012_practice_content.sql:/docker-entrypoint-initdb.d/012_practice_content.sql:ro
+      - ./migrations/013_aptitude_syllabus.sql:/docker-entrypoint-initdb.d/013_aptitude_syllabus.sql:ro
+      - ./migrations/014_learning_tools.sql:/docker-entrypoint-initdb.d/014_learning_tools.sql:ro
+      - ./migrations/015_advanced_question_bank.sql:/docker-entrypoint-initdb.d/015_advanced_question_bank.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U placement -d placement"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://placement:placement@db:5432/placement
+      JWT_SECRET: ${JWT_SECRET:-local-demo-secret-change-before-deployment}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      REPORT_TIMEZONE: ${REPORT_TIMEZONE:-Asia/Kolkata}
+      REPORT_MORNING_AT: ${REPORT_MORNING_AT:-07:00}
+      REPORT_EVENING_AT: ${REPORT_EVENING_AT:-21:00}
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  pgdata:

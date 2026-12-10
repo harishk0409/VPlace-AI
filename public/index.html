@@ -725,9 +725,48 @@
     .plan-day { padding:12px 0; border-bottom:1px solid var(--line); }
     .plan-day:last-child { border-bottom:0; }
     .plan-day ul { margin:6px 0 0; padding-left:20px; }
+
+    /* Final interaction and small-screen polish */
+    :root { --ease-ui: cubic-bezier(.2,.7,.2,1); }
+    .card { transition: border-color .18s var(--ease-ui), box-shadow .18s var(--ease-ui); }
+    .card:hover { border-color: color-mix(in srgb, var(--pri) 22%, var(--line)); box-shadow: var(--shadow-md); }
+    .btn, .icon-btn, .topbar button.nav-link { min-height: 40px; }
+    input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; accent-color: var(--pri); vertical-align: middle; }
+    input[type="range"] { accent-color: var(--pri); }
+    :focus-visible { scroll-margin-block: 90px; }
+    .loading-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .skeleton { display:block; height:14px; border-radius:99px; background:linear-gradient(90deg,var(--surface-alt),color-mix(in srgb,var(--surface-alt) 40%,var(--surface)),var(--surface-alt)); background-size:200% 100%; animation:shimmer 1.4s ease-in-out infinite; }
+    .skeleton.large { height:24px; width:48%; margin-bottom:16px; }
+    .skeleton.short { width:54%; margin-top:10px; }
+    @keyframes shimmer { to { background-position:-200% 0; } }
+    #toast { max-width:min(560px,calc(100vw - 32px)); text-align:center; }
+    .tbl th { position:sticky; top:0; z-index:1; background:var(--surface); }
+    details > summary { padding:5px 0; }
+    @media (max-width: 600px) {
+      .topbar-inner { gap:3px; padding:0 10px; }
+      .brand-mark { gap:7px; padding-right:7px; font-size:16px; }
+      .brand-logo { width:30px; height:30px; }
+      .topbar button.nav-link { padding:7px 10px; font-size:13px; }
+      .user-pill { padding:5px 8px; font-size:12px; }
+      .wrap { padding:16px 12px 36px; }
+      .card { padding:15px; border-radius:10px; }
+      .grid, .grid-2 { grid-template-columns:minmax(0,1fr); gap:10px; }
+      .grid .card, .grid-2 .card { margin-bottom:6px; }
+      .big { font-size:1.9rem; }
+      input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size:16px; }
+      .row { gap:10px; }
+      .row-actions { justify-content:flex-start; flex-wrap:wrap; }
+      #coachFab { right:12px; bottom:12px; }
+      #coachPanel { right:8px; bottom:68px; height:min(520px,72vh); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+    }
   </style>
+  <link rel="stylesheet" href="polish.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to main content</a>
   <div id="auth" hidden>
     <aside class="auth-brand">
       <header class="auth-brand__head">
@@ -761,6 +800,8 @@
 
         <div id="nf" hidden>
           <label>Full name<input id="n" autocomplete="name" placeholder="e.g. Aarav Sharma"><small class="fe" id="en"></small></label>
+          <label>School<select id="school"><option value="">Choose your school</option></select><small class="fe" id="es"></small></label>
+          <label>Programme<select id="programme" disabled><option value="">Choose your school first</option></select><small class="fe" id="epg"></small></label>
           <label>Target role<select id="tr"></select></label>
         </div>
         <label>Email address<input id="e" type="email" autocomplete="email" placeholder="name@vitstudent.ac.in"><small class="fe" id="ee"></small></label>
@@ -792,7 +833,7 @@
 
   <script>
     const $ = s => document.querySelector(s);
-    let T = localStorage.token, U = JSON.parse(localStorage.user || 'null'), reg = false, CH = [];
+    let T = localStorage.token, U = JSON.parse(localStorage.user || 'null'), reg = false, CH = [], SCHOOL_DATA = {};
 
     // Theme management
     const initTheme = () => {
@@ -840,13 +881,30 @@
     };
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+    const bindSchoolFields = (schoolId, programmeId, currentSchool = '', currentProgramme = '') => {
+      const school = $('#' + schoolId), programme = $('#' + programmeId);
+      school.innerHTML = '<option value="">Choose your school</option>' + Object.keys(SCHOOL_DATA).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+      school.value = currentSchool || '';
+      const fillProgrammes = () => {
+        const list = SCHOOL_DATA[school.value] || [];
+        programme.innerHTML = `<option value="">${list.length ? 'Choose your programme' : 'Choose your school first'}</option>` + list.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+        programme.disabled = !list.length;
+        if (currentProgramme && list.includes(currentProgramme)) programme.value = currentProgramme;
+        currentProgramme = '';
+      };
+      school.onchange = () => { fillProgrammes(); if (schoolId === 'school') mark('school', ''); if (programmeId === 'programme') mark('programme', ''); };
+      fillProgrammes();
+    };
+
     async function boot() {
       $('#auth').hidden = !!T;
       $('#app').hidden = !T;
       if (!T) {
         try {
-          const roles = await (await fetch('/api/roleslist')).json();
+          const [roles, schools] = await Promise.all([fetch('/api/roleslist').then(r => r.json()), fetch('/api/schools').then(r => r.json())]);
+          SCHOOL_DATA = schools;
           $('#tr').innerHTML = roles.map(r => `<option>${esc(r)}</option>`).join('');
+          bindSchoolFields('school', 'programme');
         } catch (_) {}
         return;
       }
@@ -869,6 +927,7 @@
       $('#authAltBtn').textContent = reg ? 'Sign in' : 'Create one';
       $('#p').autocomplete = reg ? 'new-password' : 'current-password';
       ['n', 'e', 'p'].forEach(i => { mark(i, ''); delete $('#' + i).dataset.t; });
+      if ($('#school')) { mark('school', ''); mark('programme', ''); }
       $('#err').textContent = '';
       strength();
     }
@@ -880,9 +939,11 @@
     const RULES = {
       n: v => v.trim() ? '' : 'Name is required',
       e: v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? '' : 'Enter a valid email address',
-      p: v => v.length >= 6 ? '' : 'Password must be at least 6 characters'
+      p: v => v.length >= 6 ? '' : 'Password must be at least 6 characters',
+      school: v => v ? '' : 'Choose your school',
+      programme: v => v ? '' : 'Choose your programme'
     };
-    const FE = { n: 'en', e: 'ee', p: 'ep' }, MAP = { name: 'n', email: 'e', password: 'p' };
+    const FE = { n: 'en', e: 'ee', p: 'ep', school: 'es', programme: 'epg' }, MAP = { name: 'n', email: 'e', password: 'p', school: 'school', programme: 'programme' };
     const mark = (id, msg) => { $('#' + id).classList.toggle('bad', !!msg); $('#' + FE[id]).textContent = msg; };
     const check = id => { const m = RULES[id]($('#' + id).value); mark(id, m); return m; };
 
@@ -902,7 +963,7 @@
     });
 
     $('#go').onclick = async () => {
-      const ids = reg ? ['n', 'e', 'p'] : ['e', 'p'];
+      const ids = reg ? ['n', 'school', 'programme', 'e', 'p'] : ['e', 'p'];
       if (ids.map(check).some(Boolean)) { $('#err').textContent = ''; return; }
       const btn = $('#go');
       const prevText = btn.textContent;
@@ -913,7 +974,9 @@
           name: $('#n').value,
           email: $('#e').value,
           password: $('#p').value,
-          target_role: $('#tr').value
+          target_role: $('#tr').value,
+          school: $('#school').value,
+          programme: $('#programme').value
         });
         T = j.token;
         U = j.user;
@@ -944,7 +1007,8 @@
       itv: 'Interview',
       mock: 'AI Mock Interview',
       res: 'Resume',
-      roles: 'Roles & Skill Gaps'
+      roles: 'Roles & Skill Gaps',
+      saved: 'Saved Practice'
     };
 
     function userMenu() {
@@ -974,7 +1038,7 @@
         `<span class="brand-mark"><img class="brand-logo" src="vit-logo.png" alt="VIT" onerror="this.outerHTML='<span class=&quot;brand-dot&quot;></span>'">VPlace AI</span>` +
         Object.entries(TABS).map(([k, v]) => `<button class="nav-link" data-k="${k}">${v}</button>`).join('') +
         `<span class="sp"></span>` +
-        `<button class="user-pill" id="userBtn" aria-haspopup="true">${esc(U.name)} ▾</button>` +
+        `<button class="user-pill" id="userBtn" aria-haspopup="true" aria-label="${esc(U.name)} account menu" title="${esc(U.name)}">${esc(U.name)} ▾</button>` +
         `<button class="theme-toggle" id="themeBtn" role="switch" aria-checked="${isDark}" aria-label="Dark mode" title="Switch light / dark theme">` +
           `<svg class="ico sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>` +
           `<svg class="ico moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>` +
@@ -999,11 +1063,12 @@
       document.querySelectorAll('nav [data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
       CH.forEach(c => c.destroy());
       CH = [];
-      $('#main').innerHTML = '<div class="card"><p class="mut" style="margin:0">Getting your workspace ready…</p></div>';
+      $('#main').innerHTML = '<div class="card" role="status" aria-live="polite"><span class="skeleton large"></span><div class="loading-grid"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div><span class="skeleton short"></span></div><div class="grid-2"><div class="card"><span class="skeleton large"></span><span class="skeleton"></span><span class="skeleton short"></span></div><div class="card"><span class="skeleton large"></span><span class="skeleton"></span><span class="skeleton short"></span></div></div>';
       try {
         await V[k]();
       } catch (x) {
-        $('#main').innerHTML = `<div class="card"><p style="color:var(--bad);margin:0">${esc(x.message)}</p></div>`;
+        $('#main').innerHTML = `<div class="card" role="alert"><h2>We couldn't load this page</h2><p style="color:var(--bad)">${esc(x.message||'Something went wrong while loading this section.')}</p><button class="btn" id="retryView">Try again</button></div>`;
+        $('#retryView').onclick = () => show(k);
       }
     }
 
@@ -1016,7 +1081,7 @@
       'Bit Manipulation', 'Trie', 'Intervals', 'Monotonic Stack'
     ];
 
-    let P = [], APT = 'prac', TEST = null, TMR = null;
+    let P = [], APT = 'prac', APT_TOPIC = '', APT_COURSE = '', APT_MODULE = '', APT_MODULES = [], TEST = null, TMR = null;
 
     const toast = m => {
       let t = $('#toast');
@@ -1028,6 +1093,7 @@
         document.body.appendChild(t);
       }
       t.textContent = m;
+      t.style.background = /failed|error|invalid|could not|unable|wrong|missing|not configured/i.test(String(m)) ? 'var(--bad)' : 'var(--ok)';
       t.hidden = false;
       clearTimeout(t._t);
       t._t = setTimeout(() => t.hidden = true, 4000);
@@ -1044,15 +1110,19 @@
     };
 
     const drawP = () => {
-      const pat = $('#pat').value, status = $('#st').value;
+      const pat = $('#pat').value, status = $('#st').value, set = $('#pcset')?.value || '', search = ($('#psrch')?.value || '').trim().toLowerCase();
       prog();
       const filtered = P.filter(p => {
+        if (set === 'core' && !p.lc75) return false;
+        if (set === 'extended' && p.lc75) return false;
         if (pat && p.topic !== pat) return false;
         if (status === 'todo' && p.solved) return false;
         if (status === 'solved' && !p.solved) return false;
         if (status === 'rev' && !p.revision) return false;
+        if (search && !`${p.title} ${p.topic} ${p.lc_no || ''}`.toLowerCase().includes(search)) return false;
         return true;
       });
+      $('#pg').textContent += ` Showing ${filtered.length} of ${P.length} problems.`;
       $('#l').innerHTML = filtered.map(p => `
         <div class="row">
           <div>
@@ -1061,6 +1131,7 @@
           </div>
           <div class="row-actions">
             <button class="btn alt" data-act="aiprob" data-id="${p.id}" data-t="${esc(p.title)}">Ask AI</button>
+            <button class="btn alt" data-act="saveitem" data-kind="coding" data-id="${p.id}" data-saved="${p.saved?1:0}">${p.saved?'★ Saved':'☆ Save'}</button>
             <button class="btn alt btn-rev${p.revision ? ' on' : ''}" data-act="rev" data-id="${p.id}">${p.revision ? 'Marked' : 'Revise later'}</button>
             <button class="${p.solved ? 'chip g' : 'btn alt'}" data-act="solve" data-id="${p.id}" title="Click to toggle">${p.solved ? '✓ Solved' : 'Mark solved'}</button>
           </div>
@@ -1068,7 +1139,12 @@
     };
 
     const prac = async () => {
-      const q = await api('/mcq/next');
+      const params = new URLSearchParams();
+      if (APT_TOPIC) params.set('topic', APT_TOPIC);
+      if (APT_MODULE) params.set('module', APT_MODULE);
+      if (APT_COURSE) params.set('course', APT_COURSE);
+      const q = await api('/mcq/next' + (params.size ? '?' + params : ''));
+      if (!q) { $('#am').innerHTML = '<div class="card"><p class="mut">No aptitude questions are available for this filter yet.</p></div>'; return; }
       $('#am').innerHTML = `
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
@@ -1078,6 +1154,7 @@
           <h3>${esc(q.q)}</h3>
           ${q.options.map((o, i) => `<button class="opt" data-act="ans" data-id="${q.id}" data-i="${i}">${esc(o)}</button>`).join('')}
           <div style="margin-top:12px"><button class="btn alt" data-act="hint" data-h="${esc(q.hint || 'No hint available for this question.')}">Show hint</button> <button class="btn alt" data-act="aihint" data-id="${q.id}">Ask AI for a nudge</button></div>
+          <button class="btn alt" style="margin-top:6px" data-act="saveitem" data-kind="aptitude" data-id="${q.id}" data-saved="${q.saved?1:0}">${q.saved?'★ Saved':'☆ Save for review'}</button>
           <p id="hx" class="mut" style="margin-top:10px"></p>
           <div id="x"></div>
         </div>`;
@@ -1087,7 +1164,7 @@
       $('#am').innerHTML = `
         <div class="card">
           <h3>Timed Aptitude Assessment</h3>
-          <p class="mut">25 randomized placement questions · 10-minute timer. Take your time, but keep an eye on the clock. Hints and solutions unlock after you submit, and unanswered questions count as incorrect.</p>
+          <p class="mut">Up to 25 randomized questions from your selected syllabus and topic · 10-minute timer. Hints and solutions unlock after you submit; unanswered questions count as incorrect.</p>
           <button class="btn" data-act="start">Begin Assessment</button>
         </div>`;
     };
@@ -1104,7 +1181,7 @@
             <h3>${n + 1}. ${esc(x.q)}</h3>
             ${x.options.map((o, i) => `<button class="opt" data-act="pick" data-id="${x.id}" data-i="${i}">${esc(o)}</button>`).join('')}
           </div>`).join('') +
-        `<button class="btn" data-act="submit">Submit Assessment</button>`;
+        `<div class="card"><span id="answeredCount">0 of ${TEST.qs.length} answered</span><button class="btn" data-act="submit" style="margin-left:12px">Submit Assessment</button></div>`;
     };
 
     const tick = () => {
@@ -1119,10 +1196,22 @@
     const ACT = {
       go(b) { show(b.dataset.k); },
       goalEdit() { $('#gf').hidden = !$('#gf').hidden; },
-      goalSave() {
+      async goalSave() {
         const n = (id, max) => Math.max(1, Math.min(max, parseInt($(id).value, 10) || 1));
-        localStorage.goals = JSON.stringify({ d: n('#gd', 99), w: n('#gw', 999) });
+        const goals = { d: n('#gd', 99), w: n('#gw', 999) };
+        await api('/targets', 'PUT', { daily: goals.d, weekly: goals.w });
+        localStorage.goals = JSON.stringify(goals);
         show('dash');
+      },
+      async progressReport() {
+        const [s, p, g] = await Promise.all([api('/dashboard'), api('/profile'), api('/targets')]);
+        const escHTML = v => esc(String(v ?? ''));
+        const topics = (s.topics || []).slice().sort((a,b) => b.n - a.n).map(t => `<tr><td>${escHTML(t.topic)}</td><td>${t.n}</td><td>${t.acc ?? 0}%</td></tr>`).join('');
+        const activity = (s.last14 || []).map(x => `<tr><td>${escHTML(x.d)}</td><td>${x.c}</td><td><span style="display:block;height:8px;width:${Math.min(100,Math.round(x.c/Math.max(1,...(s.last14||[]).map(y=>y.c))*100))}%;background:#3b5b7a;border-radius:8px"></span></td></tr>`).join('');
+        const recent = (s.recent || []).map(x => `<li><b>${escHTML(({coding:'Coding',mcq:'Aptitude',interview:'Interview'})[x.kind]||'Practice')}</b> · ${escHTML(x.label)} · ${new Date(x.created_at).toLocaleDateString()}</li>`).join('');
+        const accuracy = s.mcq ? Math.round(100*s.mcqok/s.mcq) : 0;
+        const report = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escHTML(p.name)} — VPlace AI Progress Report</title><style>body{font:15px/1.55 Arial,sans-serif;color:#1a2128;max-width:850px;margin:32px auto;padding:0 22px}header{border-bottom:3px solid #3b5b7a;padding-bottom:18px;margin-bottom:24px}h1{margin:0;color:#2b425a}h2{margin:26px 0 8px;color:#2b425a}.mut{color:#5c6670}.score{font-size:38px;font-weight:700;color:#3b5b7a}table{width:100%;border-collapse:collapse;margin:10px 0 20px}td,th{text-align:left;padding:9px;border-bottom:1px solid #dfe5eb}button{padding:10px 16px;border:0;border-radius:8px;background:#3b5b7a;color:white;font-weight:700;cursor:pointer}@media print{button{display:none}body{margin:0 auto}}</style><body><button onclick="window.print()">Print / Save as PDF</button><header><h1>VPlace AI · Student Progress Report</h1><p class="mut">Generated ${new Date().toLocaleString()}</p><h2>${escHTML(p.name)}</h2><p>${escHTML(p.dept)} · ${escHTML(p.programme)}<br>Target role: <b>${escHTML(p.target_role)}</b></p></header><h2>Practice progress snapshot</h2><div class="score">${s.ready}%</div><p class="mut">Activity-based snapshot for coding, aptitude and interview practice. It does not measure every company requirement or predict a hiring outcome. Use the Readiness Roadmap for a broader evidence and gap review.</p><table><tr><th>Area</th><th>Score</th><th>Evidence</th></tr><tr><td>Coding</td><td>${s.components.coding}/50</td><td>${s.coding} problems solved</td></tr><tr><td>Aptitude</td><td>${s.components.aptitude}/30</td><td>${accuracy}% · ${s.mcq} questions answered</td></tr><tr><td>Interview</td><td>${s.components.interview}/20</td><td>${s.itv} practice answers</td></tr></table><h2>Goals and consistency</h2><p>Current streak: <b>${s.streak} days</b> · Best streak: <b>${s.best} days</b><br>Targets: <b>${g.daily}</b> activities daily · <b>${g.weekly}</b> weekly</p><h2>Accuracy by topic</h2><table><tr><th>Topic</th><th>Attempts</th><th>Accuracy</th></tr>${topics||'<tr><td colspan="3">No aptitude activity yet.</td></tr>'}</table><h2>Last 14 days</h2><table><tr><th>Date</th><th>Activities</th><th>Trend</th></tr>${activity}</table><h2>Recent activity</h2><ul>${recent||'<li>No recorded activity yet.</li>'}</ul><p class="mut">Prepared by VPlace AI. Verify details before sharing this report.</p></body></html>`;
+        const url=URL.createObjectURL(new Blob([report],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='vplace-progress-'+new Date().toISOString().slice(0,10)+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);toast('Printable progress report downloaded');
       },
       async solve(b) {
         const j = await api(`/problems/${b.dataset.id}/solve`, 'POST');
@@ -1157,7 +1246,12 @@
       },
       next() { return prac(); },
       async start() {
-        const qs = await api('/mcq/test');
+        const params = new URLSearchParams();
+        if (APT_TOPIC) params.set('topic', APT_TOPIC);
+        if (APT_MODULE) params.set('module', APT_MODULE);
+        if (APT_COURSE) params.set('course', APT_COURSE);
+        const qs = await api('/mcq/test' + (params.size ? '?' + params : ''));
+        if (!qs.length) { toast('No questions are available for this selection yet.'); return; }
         TEST = { qs, a: {}, end: Date.now() + 600000 };
         renderTest();
         clearInterval(TMR);
@@ -1166,6 +1260,7 @@
       pick(b) {
         TEST.a[b.dataset.id] = +b.dataset.i;
         document.querySelectorAll(`[data-q="${b.dataset.id}"] .opt`).forEach((o, k) => o.classList.toggle('sel', k == b.dataset.i));
+        $('#answeredCount').textContent = `${Object.keys(TEST.a).length} of ${TEST.qs.length} answered`;
       },
       async submit() {
         if (!TEST || TEST.done) return;
@@ -1199,11 +1294,12 @@
 
     const V = {
       async dash() {
-        const [s, PR, RL, IV] = await Promise.all([
+        const [s, PR, RL, IV, GT] = await Promise.all([
           api('/dashboard'),
           api('/problems?lc75=1').catch(() => []),
           api('/roles').catch(() => []),
-          api('/interview').catch(() => [])
+          api('/interview').catch(() => []),
+          api('/targets').catch(() => null)
         ]);
         const pct = (a, b) => b ? Math.min(100, Math.round(100 * a / b)) : 0;
         const mini = (label, a, b, col) => `
@@ -1226,11 +1322,24 @@
         if (nextProb) steps.push({ t: `Solve: ${nextProb.title}`, d: `${nextProb.topic} · ${nextProb.difficulty}. Pick up where you left off.`, url: nextProb.url, l: 'Open problem' });
         if (nextIv) steps.push({ t: 'Rehearse an interview answer', d: nextIv.q, go: 'itv', l: 'Practice' });
         if (!steps.length) steps.push({ t: 'You are all caught up', d: 'Take a timed aptitude test to keep your edge sharp.', go: 'apt', l: 'Start test' });
-        const G = (() => { try { return JSON.parse(localStorage.goals || 'null') || { d: 3, w: 15 }; } catch (_) { return { d: 3, w: 15 }; } })();
+        const milestones = [
+          { label: 'Solve your first coding problem', value: Math.min(s.coding, 1), target: 1, tab: 'code' },
+          { label: 'Answer 10 aptitude questions', value: Math.min(s.mcq, 10), target: 10, tab: 'apt' },
+          { label: 'Practise 5 interview answers', value: Math.min(s.itv, 5), target: 5, tab: 'itv' },
+          { label: 'Build a 5-day practice streak', value: Math.min(s.best, 5), target: 5, tab: 'dash' },
+          { label: 'Practise across 3 topics', value: Math.min(new Set(s.topics.map(t => t.topic)).size, 3), target: 3, tab: 'apt' }
+        ];
+        const earned = milestones.filter(m => m.value >= m.target).length;
+        const nextMilestone = milestones.find(m => m.value < m.target);
+        let G = (() => { try { return JSON.parse(localStorage.goals || 'null') || { d: 3, w: 15 }; } catch (_) { return { d: 3, w: 15 }; } })();
+        if (GT?.configured) { G = { d: GT.daily, w: GT.weekly }; localStorage.goals = JSON.stringify(G); }
+        else if (GT) await api('/targets', 'PUT', { daily: G.d, weekly: G.w });
         const l14 = s.last14 || [];
         const todayN = l14.length ? l14[l14.length - 1].c : 0;
         const weekDays = l14.slice(-7);
         const weekN = weekDays.reduce((t, x) => t + x.c, 0);
+        const previousWeekN = l14.slice(0, 7).reduce((t, x) => t + x.c, 0);
+        const weekDelta = weekN - previousWeekN;
         const yr = new Date().getFullYear();
         const wd = d => { const [m, dd] = String(d).split('-').map(Number); return ['S', 'M', 'T', 'W', 'T', 'F', 'S'][new Date(yr, m - 1, dd).getDay()]; };
         const goalMsg = (n, g, unit) => n >= g ? 'Goal reached. Nice work.' : `${g - n} more to reach your ${unit} goal.`;
@@ -1243,7 +1352,7 @@
           : '';
         $('#main').innerHTML = `
           <div style="margin-bottom:20px">
-            <h2 style="margin:0 0 4px">${greet()}, ${esc(U.name.split(' ')[0])}</h2>
+            <h2 style="margin:0 0 4px">${greet()}, ${esc((U.name || '').trim() || 'there')}</h2>
             <p class="mut" style="margin:0">${s.streak > 0 ? 'You are on a ' + s.streak + '-day streak. Keep it going.' : 'Here is where your preparation stands today.'}</p>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 18px">
@@ -1268,7 +1377,7 @@
             <div class="card kpi-card streak"><div class="kpi-label">Current Streak</div><div><div class="big">🔥 ${s.streak} days</div><span class="mut">Personal best: ${s.best} days</span></div></div>
             <div class="card kpi-card"><div class="kpi-label">Coding Problems</div><div><div class="big">${s.coding}</div><span class="mut">Solved across patterns</span></div></div>
             <div class="card kpi-card"><div class="kpi-label">Aptitude Accuracy</div><div><div class="big">${s.mcq ? Math.round(100 * s.mcqok / s.mcq) : 0}%</div><span class="mut">${s.mcq} questions answered</span></div></div>
-            <div class="card kpi-card"><div class="kpi-label">Placement Readiness</div><div><div class="big">${s.ready}%</div><div class="bar"><i style="width:${s.ready}%"></i></div></div></div>
+            <div class="card kpi-card"><div class="kpi-label">Practice Progress</div><div><div class="big">${s.ready}%</div><div class="bar"><i style="width:${s.ready}%"></i></div><span class="mut" style="font-size:12px">Activity snapshot · Coding ${s.components.coding}/50 · Aptitude ${s.components.aptitude}/30 · Interview ${s.components.interview}/20</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn alt" data-act="go" data-k="ready" style="padding:7px 10px;font-size:12px">Full readiness roadmap</button><button class="btn alt" data-act="progressReport" style="padding:7px 10px;font-size:12px">Download report</button></div></div></div>
           </div>
           <div class="card">
             <div class="card-header" style="margin-bottom:12px">
@@ -1287,7 +1396,7 @@
             </div>
             <div class="grid-2" style="margin-bottom:6px">
               <div>${mini('Today', todayN, G.d)}<span class="mut">${goalMsg(todayN, G.d, 'daily')}</span></div>
-              <div>${mini('Last 7 days', weekN, G.w)}<span class="mut">${goalMsg(weekN, G.w, 'weekly')}</span></div>
+              <div>${mini('Last 7 days', weekN, G.w)}<span class="mut">${goalMsg(weekN, G.w, 'weekly')}</span><div class="mut" style="font-size:12px;margin-top:5px;color:${weekDelta>0?'var(--ok)':weekDelta<0?'var(--hot)':'var(--mut)'}">${weekDelta>0?'↑ '+weekDelta+' more':weekDelta<0?'↓ '+Math.abs(weekDelta)+' fewer':'No change'} vs previous 7 days</div></div>
             </div>
             <div style="display:flex;gap:8px;margin-top:14px">
               ${weekDays.map(x => `<div style="flex:1;text-align:center"><div class="mut" style="font-size:12px">${wd(x.d)}</div><div title="${esc(x.d)}: ${x.c} activities" style="margin-top:4px;height:38px;border-radius:8px;display:flex;align-items:center;justify-content:center;border:1px solid ${x.c ? 'var(--hot)' : 'var(--line)'};background:${x.c ? 'var(--hot-soft)' : 'transparent'}">${x.c ? '🔥' : ''}</div></div>`).join('')}
@@ -1296,6 +1405,15 @@
           <div class="grid-2">
             <div class="card"><h3>14-Day Activity</h3><canvas id="c1"></canvas></div>
             <div class="card"><h3>Accuracy by Topic</h3>${s.topics.length ? '<canvas id="c2"></canvas>' : '<p class="mut">Answer a few aptitude questions and your topic-wise accuracy will appear here.</p>'}</div>
+          </div>
+          <div class="grid-2" style="margin-top:16px">
+            <div class="card"><h3>Recent activity</h3><p class="mut" style="margin:0 0 8px">Your six latest recorded practice actions</p>
+              ${(s.recent || []).map(a => `<div class="row" style="padding:9px 0;border-radius:0"><div><b>${esc(({coding:'Coding',mcq:'Aptitude',interview:'Interview'})[a.kind]||'Practice')} · ${esc(a.topic||'General')}</b><div class="mut" style="font-size:12px">${esc(String(a.label||'').slice(0,96))}${String(a.label||'').length>96?'…':''}</div></div><div style="text-align:right;white-space:nowrap"><span class="chip${a.kind==='mcq'?(a.correct?' g':''):''}">${a.kind==='mcq'?(a.correct?'Correct':'Review'):a.kind==='coding'?'Solved':'Practised'}</span><div class="mut" style="font-size:11px;margin-top:3px">${new Date(a.created_at).toLocaleDateString()}</div></div></div>`).join('') || '<p class="mut">Your practice history will appear here after your first activity.</p>'}
+            </div>
+            <div class="card"><h3>Small wins <span class="mut" style="font:500 13px Inter,sans-serif">${earned}/${milestones.length} milestones</span></h3><p class="mut" style="margin:0 0 10px">Clear, reachable steps that build a placement routine.</p>
+              ${nextMilestone ? `<b>${esc(nextMilestone.label)}</b>${mini('Progress', nextMilestone.value, nextMilestone.target)}<button class="btn alt" data-act="go" data-k="${nextMilestone.tab}">Keep going</button>` : '<p class="chip g">Starter milestones complete</p><p class="mut">Keep your weekly target steady and set a tougher goal when you are ready.</p>'}
+              <div class="mut" style="font-size:12px;margin-top:10px">Completed: ${milestones.filter(m => m.value >= m.target).map(m => esc(m.label)).join(' · ') || 'Your first milestone is waiting.'}</div>
+            </div>
           </div>
           <div class="grid-2" style="margin-top:16px">
             <div class="card">
@@ -1352,9 +1470,11 @@
         const patterns = [...new Set([...LC75_PATTERNS, ...fromData])];
         $('#main').innerHTML = `
           <div class="card">
-            <h2>LeetCode 75 Practice</h2>
-            <p class="mut" id="pg" style="margin-bottom:16px"></p>
+            <h2>Coding Problem Bank</h2>
+            <p class="mut" id="pg" style="margin-bottom:16px">LeetCode 75 core set plus an advanced extension with additional patterns.</p>
+            <label class="field">Search problems<input id="psrch" type="search" placeholder="Title, number, or pattern"></label>
             <div class="grid" style="margin-bottom:12px">
+              <label class="field">Problem set<select id="pcset"><option value="">All sets (${P.length})</option><option value="core">LeetCode 75 (${P.filter(p=>p.lc75).length})</option><option value="extended">Advanced extension (${P.filter(p=>!p.lc75).length})</option></select></label>
               <label class="field">Pattern
                 <select id="pat">
                   <option value="">All Patterns (${P.length})</option>
@@ -1372,31 +1492,52 @@
             </div>
             <div id="l"></div>
           </div>`;
-        $('#pat').onchange = $('#st').onchange = drawP;
+        $('#pcset').onchange = $('#pat').onchange = $('#st').onchange = drawP;
+        $('#psrch').oninput = drawP;
         drawP();
       },
 
       async apt() {
+        APT = 'prac';
+        APT_MODULES = await api('/mcq/modules').catch(() => []);
+        if (!APT_MODULES.some(m => m.id === APT_MODULE)) APT_MODULE = APT_MODULES[0]?.id || '';
         $('#main').innerHTML = `
           <div class="card">
             <div class="card-header" style="margin-bottom:0">
               <div>
-                <h2>Quantitative &amp; Logical Aptitude</h2>
-                <p class="mut" style="margin:0">Practice with thousands of placement-grade MCQs or take a timed 25-question assessment.</p>
+                <h2>Aptitude</h2>
+                <p class="mut" style="margin:0">Choose a course title and practise by topic.</p>
               </div>
               <div style="display:flex;gap:8px">
                 <button class="btn" id="ap-prac">Practice Mode</button>
                 <button class="btn alt" id="ap-test">Timed Test (10m)</button>
               </div>
             </div>
+            <div class="grid-2" style="margin-top:16px">
+              <label class="field">Course title<select id="aptmodule"></select></label>
+              <label class="field">Focus topic<select id="aptopic"></select></label>
+            </div>
           </div>
           <div id="am"></div>`;
+        const fillSyllabus = () => {
+          const current = APT_MODULES.find(m => m.id === APT_MODULE) || APT_MODULES[0];
+          if (current) { APT_MODULE = current.id; APT_COURSE = current.course; }
+          $('#aptmodule').innerHTML = APT_MODULES.map(m => `<option value="${esc(m.id)}"${m.id===APT_MODULE?' selected':''}>${esc(m.title)}</option>`).join('');
+          const topics = [...new Set(current?.topics || [])].sort((a,b)=>a.localeCompare(b));
+          if (!topics.includes(APT_TOPIC)) APT_TOPIC = '';
+          $('#aptopic').innerHTML = `<option value="">All topics</option>` + topics.map(t => `<option value="${esc(t)}"${t===APT_TOPIC?' selected':''}>${esc(t)}</option>`).join('');
+        };
+        $('#aptmodule').onchange = () => { APT_MODULE = $('#aptmodule').value; APT_COURSE = APT_MODULES.find(m => m.id === APT_MODULE)?.course || ''; APT_TOPIC = ''; fillSyllabus(); if (APT === 'prac') prac(); };
+        $('#aptopic').onchange = () => { APT_TOPIC = $('#aptopic').value; if (APT === 'prac') prac(); };
+        fillSyllabus();
         $('#ap-prac').onclick = () => {
+          APT = 'prac';
           $('#ap-prac').className = 'btn';
           $('#ap-test').className = 'btn alt';
           prac();
         };
         $('#ap-test').onclick = () => {
+          APT = 'test';
           $('#ap-test').className = 'btn';
           $('#ap-prac').className = 'btn alt';
           testIntro();
@@ -1407,24 +1548,37 @@
       async aptitude() { return this.apt(); },
 
       async itv() {
-        const I = await api('/interview');
+        const I = window.__interviewRows = await api('/interview');
+        const categories = [...new Set(I.map(i => i.category).filter(Boolean))].sort();
         $('#main').innerHTML = `
           <div class="card">
             <h2>Interview Question Bank</h2>
             <p class="mut" style="margin-bottom:16px">Try answering out loud first, then compare with the reference answer. It builds real confidence.</p>
-            ${I.map(i => `
+            <div class="grid-2"><label class="field">Search questions<input id="itvsearch" type="search" placeholder="Search a question or tip"></label><label class="field">Category<select id="itvcategory"><option value="">All categories (${I.length})</option>${categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></label></div>
+            <p id="itvcount" class="mut" style="margin:0"></p>
+          </div><div id="itvlist"></div>`;
+        const draw = () => {
+          const term = $('#itvsearch').value.trim().toLowerCase(), category = $('#itvcategory').value;
+          const filtered = I.filter(i => (!category || i.category === category) && (!term || `${i.q} ${i.tip} ${i.category}`.toLowerCase().includes(term)));
+          $('#itvcount').textContent = `${filtered.length} of ${I.length} questions · ${I.filter(i => i.done).length} practiced`;
+          $('#itvlist').innerHTML = filtered.map(i => `
+            <div class="card">
               <div class="row" style="display:block">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
                   <div>
                     <span class="chip" style="margin-bottom:6px">${esc(i.category)}</span>
                     <div style="font-weight:600;margin-bottom:4px">${esc(i.q)}</div>
-                    <span class="mut">Tip: ${esc(i.tip)}</span>
+                    <span class="mut">Tip: ${esc(i.tip)}</span><div style="margin-top:7px"><button class="btn alt" data-act="saveitem" data-kind="interview" data-id="${i.id}" data-saved="${i.saved?1:0}">${i.saved?'★ Saved':'☆ Save for review'}</button></div>
                   </div>
                   <button class="btn${i.done ? '' : ' alt'}" data-act="itv" data-id="${i.id}" style="flex-shrink:0">${i.done ? '✓ Practiced' : 'Mark Practiced'}</button>
                 </div>
                 <details><summary>View reference answer</summary><p style="margin:8px 0 0">${esc(i.answer || 'Reference answer coming soon.')}</p></details>
-              </div>`).join('')}
-          </div>`;
+              </div>
+            </div>`).join('') || '<div class="card"><p class="mut">No questions match those filters. Try another search.</p></div>';
+        };
+        $('#itvsearch').oninput = draw;
+        $('#itvcategory').onchange = draw;
+        draw();
       },
 
       async res() {
@@ -1460,6 +1614,9 @@
               <div>
                 <label class="field">Education<textarea id="b4" rows="3" placeholder="B.Tech CSE, VIT Vellore — CGPA: 8.9"></textarea></label>
                 <label class="field">Key Projects<textarea id="b5" rows="3" placeholder="Project Title — Tech stack and measurable impact"></textarea></label>
+                <label class="field">Experience &amp; Internships<textarea id="b6" rows="3" placeholder="Role, organization, dates, contribution and result"></textarea></label>
+                <label class="field">Certifications &amp; Achievements<textarea id="b7" rows="2" placeholder="Relevant certification, award or competition result"></textarea></label>
+                <label class="field">Leadership &amp; Activities<textarea id="b8" rows="2" placeholder="Club, team or volunteer role and your contribution"></textarea></label>
               </div>
             </div>
             <button class="btn" id="pr" style="margin-top:8px">Export / Print PDF</button>
@@ -1532,7 +1689,7 @@
 
         $('#pr').onclick = () => {
           const v = i => esc($('#b' + i).value);
-          $('#print').innerHTML = `<div id="cv"><h1 style="margin:0 0 4px">${v(1)}</h1><div style="color:#555;margin-bottom:16px">${v(2)}</div><b>SKILLS</b>\n${v(3)}\n\n<b>EDUCATION</b>\n${v(4)}\n\n<b>PROJECTS</b>\n${v(5)}</div>`;
+          $('#print').innerHTML = `<div id="cv"><h1 style="margin:0 0 4px">${v(1)}</h1><div style="color:#555;margin-bottom:16px">${v(2)}</div><b>SKILLS</b>\n${v(3)}\n\n<b>EDUCATION</b>\n${v(4)}\n\n<b>PROJECTS</b>\n${v(5)}\n\n<b>EXPERIENCE & INTERNSHIPS</b>\n${v(6)}\n\n<b>CERTIFICATIONS & ACHIEVEMENTS</b>\n${v(7)}\n\n<b>LEADERSHIP & ACTIVITIES</b>\n${v(8)}</div>`;
           $('#print').hidden = false;
           print();
           $('#print').hidden = true;
@@ -1597,44 +1754,64 @@
 
     /* ===== Profile ===== */
     V.profile = async function () {
-      const [s, roles] = await Promise.all([api('/dashboard'), fetch('/api/roleslist').then(r => r.json())]);
+      const [s, roles, profile, schools] = await Promise.all([api('/dashboard'), fetch('/api/roleslist').then(r => r.json()), api('/profile'), api('/schools')]);
+      SCHOOL_DATA = schools;
+      Object.assign(U, profile);
+      localStorage.user = JSON.stringify(U);
       const acc = s.mcq ? Math.round(100 * s.mcqok / s.mcq) : 0;
       const init = (U.name || '?').trim().charAt(0).toUpperCase();
       $('#main').innerHTML = `
         <div class="card">
           <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
             <div class="avatar">${esc(init)}</div>
-            <div><h2 style="margin:0">${esc(U.name)}</h2><span class="mut">${esc(U.email || '')}</span></div>
+            <div><h2 style="margin:0">${esc(profile.name)}</h2><span class="mut">${esc(profile.email || '')}</span></div>
           </div>
         </div>
         <div class="grid" style="margin-bottom:16px">
           <div class="card kpi-card streak"><div class="kpi-label">Current Streak</div><div class="big">🔥 ${s.streak}d</div><span class="mut">Best: ${s.best} days</span></div>
           <div class="card kpi-card"><div class="kpi-label">Coding Solved</div><div class="big">${s.coding}</div></div>
           <div class="card kpi-card"><div class="kpi-label">Aptitude Accuracy</div><div class="big">${acc}%</div><span class="mut">${s.mcq} answered</span></div>
-          <div class="card kpi-card"><div class="kpi-label">Readiness</div><div class="big">${s.ready}%</div></div>
+          <div class="card kpi-card"><div class="kpi-label">Practice progress</div><div class="big">${s.ready}%</div><p class="mut">Activity snapshot; use the roadmap for broader evidence and company-specific gaps.</p><button class="btn alt" data-act="go" data-k="ready">Open readiness roadmap</button></div>
         </div>
         <div class="card">
           <h3>Account</h3>
           <div class="grid-2">
-            <label class="field">Name<input value="${esc(U.name)}" disabled></label>
-            <label class="field">Email<input value="${esc(U.email || '')}" disabled></label>
+            <label class="field">Name<input id="pfName" value="${esc(profile.name)}" maxlength="100" required></label>
+            <label class="field">Email<input value="${esc(profile.email || '')}" disabled></label>
           </div>
+          <div class="grid-2"><label class="field">School<select id="pfSchool"><option value="">Choose your school</option></select></label><label class="field">Programme<select id="pfProgramme" disabled><option value="">Choose your school first</option></select></label></div>
           <label class="field" style="max-width:420px">Target role
             <select id="pfRole">${roles.map(r => `<option ${r === U.target_role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
           </label>
+          <div style="margin:6px 0 16px;padding:14px;background:var(--surface-alt);border:1px solid var(--line);border-radius:10px"><h3 style="margin:0 0 4px;font-size:1rem">Automatic email reports</h3><p class="mut" style="margin:0 0 8px">Choose which scheduled emails you receive. Placement Cell emails sent manually may still reach you.</p><label style="display:flex;gap:9px;align-items:center;margin:8px 0"><input id="pfMorning" type="checkbox" ${profile.email_morning?'checked':''} style="width:auto;margin:0"> Morning target and study plan</label><label style="display:flex;gap:9px;align-items:center;margin:8px 0"><input id="pfEvening" type="checkbox" ${profile.email_evening?'checked':''} style="width:auto;margin:0"> Evening daily performance report</label></div>
           <button class="btn" data-act="pfsave">Save changes</button>
           <span class="mut" id="pfMsg" style="margin-left:10px"></span>
           <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--line)">
             <button class="btn alt" data-act="pflogout" style="color:var(--bad)">Log out</button>
           </div>
         </div>`;
+      bindSchoolFields('pfSchool', 'pfProgramme', profile.dept || '', profile.programme || '');
+    };
+    V.saved = async function () {
+      const items = await api('/saved');
+      $('#main').innerHTML = `<div class="card"><h2>Saved Practice</h2><p class="mut">A review list for coding problems, aptitude questions and interview prompts.</p><b>${items.length} saved item${items.length===1?'':'s'}</b></div>${items.map(x=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div><span class="chip">${esc(x.topic||x.kind)}</span><span class="mut" style="margin-left:8px">${esc(x.kind)}</span><h3 style="margin:8px 0">${esc(x.question||'Saved item unavailable')}</h3></div><button class="btn alt" data-act="saveitem" data-kind="${esc(x.kind)}" data-id="${x.id}" data-saved="1">Remove</button></div>${x.kind==='aptitude'&&x.options?`<details><summary>Review solution</summary><p><b>Answer:</b> ${esc(x.options[x.answer]||'')}</p><p>${esc(x.expl||'')}</p></details>`:''}${x.kind==='interview'?`<details><summary>Reference answer</summary><p>${esc(x.interview_answer||'')}</p></details>`:''}${x.url?`<a class="btn alt" href="${esc(x.url)}" target="_blank" rel="noopener" style="display:inline-block;text-decoration:none;margin-top:8px">Open problem</a>`:''}</div>`).join('')||'<div class="card"><p class="mut">Nothing saved yet. Save a problem or question while practising to build your review list.</p></div>'}`;
     };
     Object.assign(ACT, {
+      async saveitem(b) {
+        const saved=b.dataset.saved==='1',kind=b.dataset.kind,id=b.dataset.id;
+        await api(`/saved/${kind}/${id}`,saved?'DELETE':'POST');
+        if(saved&&document.querySelector('#nav [data-k="saved"].on')){await show('saved');return;}
+        b.dataset.saved=saved?'0':'1';b.textContent=saved?'☆ Save':'★ Saved';
+        const data=kind==='coding'?P:kind==='interview'?window.__interviewRows:window.__aptRows;
+        const item=data&&data.find(x=>String(x.id)===String(id));if(item)item.saved=!saved;
+      },
       async pfsave() {
-        const role = $('#pfRole').value;
-        await api('/role', 'PUT', { role });
-        U.target_role = role;
+        const saved = await api('/profile', 'PUT', { name: $('#pfName').value.trim(), school: $('#pfSchool').value, programme: $('#pfProgramme').value, target_role: $('#pfRole').value, email_morning: $('#pfMorning').checked, email_evening: $('#pfEvening').checked });
+        Object.assign(U, saved);
         localStorage.user = JSON.stringify(U);
+        $('#userBtn').textContent = U.name + ' ▾';
+        $('#main h2').textContent = U.name;
+        $('.avatar').textContent = (U.name || '?').trim().charAt(0).toUpperCase();
         $('#pfMsg').textContent = 'Saved.';
       },
       pflogout() { out(); }
@@ -1686,7 +1863,7 @@
 
     // Mock interview state
     let MK = null;
-    const mkNew = () => ({ role: U.target_role, kind: 'Mixed', history: [], scores: [], q: '', fb: null, busy: false, draft: '' });
+    const mkNew = () => ({ role: U.target_role, kind: 'Mixed', history: [], scores: [], q: '', fb: null, busy: false, draft: '', sessionId: null });
 
     const mkDraw = () => {
       if (!$('#mkroot')) return;
@@ -1695,7 +1872,7 @@
         $('#mkroot').innerHTML = `
           <div class="card">
             <h2>AI Mock Interview<span class="ai-badge">AI</span></h2>
-            <p class="mut" style="margin-bottom:16px">An AI interviewer asks one question at a time, scores every answer out of 10 and shows a model answer.</p>
+            <p class="mut" style="margin-bottom:16px">An AI interviewer asks one question at a time, scores every answer out of 10 and shows a model answer. Sessions and feedback are saved to your account.</p>
             <div class="grid" style="margin-bottom:12px">
               <label class="field">Role<select id="mkRole">${MK.roles.map(r => `<option ${r === MK.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
               <label class="field">Round<select id="mkKind">${['Mixed', 'Technical', 'HR'].map(k => `<option ${k === MK.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
@@ -1706,7 +1883,7 @@
       }
       const L = s => esc(s || '');
       $('#mkroot').innerHTML = `
-        <div class="card">
+          <div class="card">
           <div class="card-header" style="margin-bottom:0">
             <div><h2 style="margin:0">${esc(MK.role)} · ${esc(MK.kind)}<span class="ai-badge">AI</span></h2>
               <span class="mut">${MK.scores.length} answered${avg ? ' · average ' + avg + '/10' : ''}</span></div>
@@ -1728,6 +1905,7 @@
     };
 
     const mkCall = async ans => {
+      const answeredQuestion = MK.q;
       if (ans !== null) MK.history.push({ role: 'user', content: ans });
       MK.busy = true;
       mkDraw();
@@ -1735,6 +1913,7 @@
         const j = await api('/ai/interview', 'POST', { role: MK.role, kind: MK.kind, history: MK.history });
         MK.history.push({ role: 'assistant', content: JSON.stringify(j) });
         MK.fb = j.feedback || null;
+        if(ans !== null && MK.fb && MK.sessionId){try{await api(`/mock-interviews/${MK.sessionId}/answers`,'POST',{question:answeredQuestion,answer:ans,score:Number(MK.fb.score),feedback:MK.fb})}catch(e){toast('Interview feedback could not be saved: '+e.message)}}
         if (MK.fb && Number.isFinite(+MK.fb.score)) MK.scores.push(+MK.fb.score);
         MK.q = j.next_question || '';
         MK.draft = '';
@@ -1750,15 +1929,18 @@
       const roles = await (await fetch('/api/roleslist')).json();
       if (!MK) MK = mkNew();
       MK.roles = roles;
-      $('#main').innerHTML = '<div id="mkroot"></div>';
+      $('#main').innerHTML = '<div id="mkroot"></div><div id="mkHistory"></div>';
       mkDraw();
+      const sessions=await api('/mock-interviews').catch(()=>[]),box=$('#mkHistory');
+      if(box)box.innerHTML=sessions.length?`<div class="card"><h3>Previous mock interviews</h3><p class="mut">Your last 20 sessions, scores and feedback.</p>${sessions.map(s=>`<details style="padding:10px 0;border-top:1px solid var(--line)"><summary><b>${esc(s.role)} · ${esc(s.round)}</b><span class="mut"> · ${new Date(s.created_at).toLocaleString()} · ${s.answers} answers${s.average===null?'':' · average '+s.average+'/10'}</span></summary>${(s.details||[]).map((a,i)=>`<div class="fb-box" style="margin-top:10px"><b>Q${i+1}. ${esc(a.question)}</b><p><b>Your answer:</b> ${esc(a.answer)}</p><p><b>Score:</b> ${esc(a.score)}/10 · <b>What worked:</b> ${esc(a.good||'')}</p><p><b>Improve:</b> ${esc(a.improve||'')}</p><details><summary>Model answer</summary><p>${esc(a.ideal||'')}</p></details></div>`).join('')||'<p class="mut">No answers saved in this session.</p>'}</details>`).join('')}</div>`:'<div class="card"><h3>Previous mock interviews</h3><p class="mut">Completed mock interview answers and feedback will appear here.</p></div>';
     };
 
     Object.assign(ACT, {
-      mkstart() {
+      async mkstart() {
         MK.role = $('#mkRole').value;
         MK.kind = $('#mkKind').value;
-        MK.history = []; MK.scores = []; MK.fb = null;
+        MK.history = []; MK.scores = []; MK.fb = null;MK.sessionId=null;
+        const session=await api('/mock-interviews','POST',{role:MK.role,round:MK.kind});MK.sessionId=session.id;
         return mkCall(null);
       },
       mksubmit() {
@@ -1767,8 +1949,9 @@
         if (v.length < 5) return toast('Write a short answer first');
         return mkCall(v);
       },
-      mkend() {
+      async mkend() {
         const roles = MK.roles;
+        if(MK.sessionId)await api(`/mock-interviews/${MK.sessionId}/end`,'PATCH',{}).catch(()=>{});
         MK = mkNew();
         MK.roles = roles;
         mkDraw();
@@ -1850,5 +2033,7 @@
 
     boot();
   </script>
+  <script src="engine-ui.js"></script>
+  <script src="admin-mode.js"></script>
 </body>
 </html>

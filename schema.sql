@@ -1,9 +1,10 @@
-CREATE TABLE users(id serial PRIMARY KEY,name text NOT NULL,email text UNIQUE NOT NULL,pw text NOT NULL,target_role text DEFAULT 'Software Engineer',skills text[] DEFAULT '{}',created_at timestamptz DEFAULT now());
+CREATE TABLE users(id serial PRIMARY KEY,name text NOT NULL,email text UNIQUE NOT NULL,pw text NOT NULL,target_role text DEFAULT 'Software Engineer',skills text[] DEFAULT '{}',dept text,programme text,daily_target int NOT NULL DEFAULT 3,weekly_target int NOT NULL DEFAULT 15,targets_configured boolean NOT NULL DEFAULT false,created_at timestamptz DEFAULT now());
 CREATE TABLE problems(id serial PRIMARY KEY,title text,slug text,topic text,difficulty text);
 CREATE TABLE mcq(id serial PRIMARY KEY,topic text,q text,options jsonb,answer int,expl text);
 CREATE TABLE interview(id serial PRIMARY KEY,category text,q text,tip text);
 CREATE TABLE attempts(id serial PRIMARY KEY,user_id int REFERENCES users ON DELETE CASCADE,kind text,ref_id int,topic text,correct boolean,created_at timestamptz DEFAULT now());
 CREATE INDEX ON attempts(user_id,created_at);
+CREATE TABLE email_report_log(user_id int NOT NULL REFERENCES users ON DELETE CASCADE,send_date date NOT NULL,kind text NOT NULL CHECK(kind IN ('morning','evening')),status text NOT NULL DEFAULT 'sending',attempts int NOT NULL DEFAULT 1,updated_at timestamptz NOT NULL DEFAULT now(),sent_at timestamptz,PRIMARY KEY(user_id,send_date,kind));
 CREATE TABLE resumes(id serial PRIMARY KEY,user_id int REFERENCES users ON DELETE CASCADE,role text,score int,created_at timestamptz DEFAULT now());
 INSERT INTO problems(title,slug,topic,difficulty) VALUES
 ('Two Sum','two-sum','Arrays','Easy'),('Contains Duplicate','contains-duplicate','Arrays','Easy'),('Best Time to Buy and Sell Stock','best-time-to-buy-and-sell-stock','Arrays','Easy'),
