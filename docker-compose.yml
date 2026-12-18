@@ -42,7 +42,7 @@ services:
       DATABASE_URL: postgres://placement:placement@db:5432/placement
       JWT_SECRET: ${JWT_SECRET:-local-demo-secret-change-before-deployment}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-465}
       SMTP_USER: ${SMTP_USER:-}

@@ -22,7 +22,7 @@ async function geminiCall(model,system,messages,max,json){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function llm(system,messages,max=1000,json=false){
  if(GEMINI){
-  const main=process.env.GEMINI_MODEL||'gemini-2.5-flash',backup=process.env.GEMINI_FALLBACK_MODEL||'gemini-2.5-flash-lite';
+  const main=process.env.GEMINI_MODEL||'gemini-3.5-flash',backup=process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite';
   let last;
   // retry the main model twice with a short pause, then try the lighter fallback model twice
   for(const [model,tries] of [[main,2],[backup,2]]){
@@ -371,4 +371,4 @@ app.get('/api/cron/reports/:kind',wrap(async(q,r)=>{
  r.json(result);
 }));
 require('./public/admin-tools')(app,{db,auth,wrap,emailReports,aiOn,ask,asJSON});
-app.listen(process.env.PORT||3000,()=>{console.log('http://localhost:'+(process.env.PORT||3000));console.log('[ai] provider:',GEMINI?'Gemini ('+(process.env.GEMINI_MODEL||'gemini-2.5-flash')+')':anthropic?'Claude':'OFF (no GEMINI_API_KEY found)')});
+app.listen(process.env.PORT||3000,()=>{console.log('http://localhost:'+(process.env.PORT||3000));console.log('[ai] provider:',GEMINI?'Gemini ('+(process.env.GEMINI_MODEL||'gemini-3.5-flash')+')':anthropic?'Claude':'OFF (no GEMINI_API_KEY found)')});
