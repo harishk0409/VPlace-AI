@@ -1861,9 +1861,35 @@
       $('#aif').onkeydown = e => { if (e.key === 'Enter') send(); };
     };
 
-    // Mock interview state
+    // Live one-on-one AI video interview. Camera stays in the browser; only the
+    // student's speech transcript is sent for feedback and saved to history.
     let MK = null;
-    const mkNew = () => ({ role: U.target_role, kind: 'Mixed', history: [], scores: [], q: '', fb: null, busy: false, draft: '', sessionId: null });
+    const mkNew = () => ({ role: U.target_role, kind: 'Mixed', history: [], scores: [], q: '', fb: null, busy: false, draft: '', sessionId: null, stream: null, recognition: null, listening: false, faceTask: null, gazeTimer: null, gazeSamples: 0, gazeLooking: 0, faceSeen: 0, finished: false });
+    const mkStopCamera = () => { if (MK?.recognition) { try { MK.recognition.stop(); } catch {} MK.recognition = null; } if (MK?.gazeTimer) { clearInterval(MK.gazeTimer); MK.gazeTimer = null; } if (MK?.faceTask) { try { MK.faceTask.close(); } catch {} MK.faceTask = null; } if (MK?.stream) { MK.stream.getTracks().forEach(t => t.stop()); MK.stream = null; } if (MK) MK.listening = false; };
+    const mkSpeak = text => { if (!('speechSynthesis' in window) || !text) return; speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text); utterance.rate = .96; speechSynthesis.speak(utterance); };
+    const mkStartGazeCheck = async video => {
+      try {
+        if (!MK.stream || !video) return;
+        const { FaceLandmarker, FilesetResolver } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs');
+        if (!MK.stream || !$('#mkroot')) return;
+        const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm');
+        const faceTask = await FaceLandmarker.createFromOptions(vision, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: 'CPU' }, runningMode: 'VIDEO', numFaces: 1 });
+        if (!MK.stream || !$('#mkroot')) { faceTask.close(); return; }
+        MK.faceTask = faceTask;
+        MK.gazeTimer = setInterval(() => {
+          if (!MK?.faceTask || !video.videoWidth || video.readyState < 2) return;
+          try {
+            const result = MK.faceTask.detectForVideo(video, performance.now()), face = result.faceLandmarks?.[0];
+            MK.gazeSamples++;
+            if (!face) return;
+            MK.faceSeen++;
+            const iris = ids => ids.reduce((a, id) => ({ x: a.x + face[id].x / ids.length, y: a.y + face[id].y / ids.length }), { x: 0, y: 0 });
+            const centered = (eye, left, right) => { const l=face[left],r=face[right],p=iris(eye),dx=r.x-l.x,dy=r.y-l.y,len=dx*dx+dy*dy;if(!len)return false;const pos=((p.x-l.x)*dx+(p.y-l.y)*dy)/len;return pos>=.22&&pos<=.78; };
+            if(centered([468,469,470,471,472],33,133)&&centered([473,474,475,476,477],362,263))MK.gazeLooking++;
+          } catch {}
+        }, 700);
+      } catch (e) { MK.gazeUnavailable = true; }
+    };
 
     const mkDraw = () => {
       if (!$('#mkroot')) return;
@@ -1871,13 +1897,14 @@
       if (!MK.q) {
         $('#mkroot').innerHTML = `
           <div class="card">
-            <h2>AI Mock Interview<span class="ai-badge">AI</span></h2>
-            <p class="mut" style="margin-bottom:16px">An AI interviewer asks one question at a time, scores every answer out of 10 and shows a model answer. Sessions and feedback are saved to your account.</p>
+            <h2>Live One-on-One Video Interview<span class="ai-badge">AI</span></h2>
+            <p class="mut" style="margin-bottom:16px">Join a live, interactive practice interview with an AI interviewer. It asks one question at a time, listens to your spoken answer, evaluates it and follows up naturally.</p>
             <div class="grid" style="margin-bottom:12px">
               <label class="field">Role<select id="mkRole">${MK.roles.map(r => `<option ${r === MK.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
               <label class="field">Round<select id="mkKind">${['Mixed', 'Technical', 'HR'].map(k => `<option ${k === MK.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
             </div>
-            <button class="btn" data-act="mkstart" ${MK.busy ? 'disabled' : ''}>${MK.busy ? 'Starting…' : 'Start interview'}</button>
+            <p class="mut" style="font-size:13px">The camera gives you a live self-preview and stays in your browser; no video is recorded or uploaded. Your spoken answer is transcribed for AI coaching and saved as text. Allow camera and microphone access for the full live experience.</p>
+            <button class="btn" data-act="mkstart" ${MK.busy ? 'disabled' : ''}>${MK.busy ? 'Joining…' : 'Join live interview'}</button>
           </div>`;
         return;
       }
@@ -1886,9 +1913,13 @@
           <div class="card">
           <div class="card-header" style="margin-bottom:0">
             <div><h2 style="margin:0">${esc(MK.role)} · ${esc(MK.kind)}<span class="ai-badge">AI</span></h2>
-              <span class="mut">${MK.scores.length} answered${avg ? ' · average ' + avg + '/10' : ''}</span></div>
+              <span class="mut">Live one-on-one session · ${MK.scores.length} answered${avg ? ' · average ' + avg + '/10' : ''}</span></div>
             <button class="btn alt" data-act="mkend">End interview</button>
           </div>
+        </div>
+        <div class="card" style="display:grid;grid-template-columns:minmax(220px,.85fr) minmax(260px,1.15fr);gap:16px;align-items:start">
+          <div><div style="aspect-ratio:4/3;background:#101820;border-radius:12px;overflow:hidden;display:grid;place-items:center;border:1px solid var(--line)"><video id="mkVideo" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover;${MK.stream?'':'display:none'}"></video><span id="mkCamOff" class="mut" style="color:#fff;${MK.stream?'display:none':''}">Camera is off</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn alt" data-act="mkcamera">${MK.stream?'Turn camera off':'Turn camera on'}</button><button class="btn alt" data-act="mkspeak" ${MK.busy?'disabled':''}>${MK.listening?'Listening…':'Answer aloud'}</button></div><div id="mkSpeechStatus" class="mut" style="font-size:13px;margin-top:7px">${MK.listening?'Listening. Speak clearly, then press Stop answering.':'Your microphone is used only while recording an answer.'}</div>${MK.listening?'<button class="btn" data-act="mkstop" style="margin-top:8px">Stop answering</button>':''}</div>
+          <div><span class="chip" style="margin:0 0 8px">Question ${MK.scores.length + 1}</span><div class="ai-q">${esc(MK.q)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn alt" data-act="mkread">${'Hear question'}</button></div><label class="field" style="margin-top:12px">Speech transcript (review or edit before AI evaluation)<textarea id="mkAns" rows="5" placeholder="Your spoken answer will appear here…" style="margin-top:6px" ${MK.busy||MK.listening?'disabled':''}>${esc(MK.draft)}</textarea></label><button class="btn" data-act="mksubmit" style="margin-top:4px" ${MK.busy||MK.listening?'disabled':''}>${MK.busy ? 'Evaluating spoken answer…' : 'Evaluate answer'}</button></div>
         </div>
         ${MK.fb ? `<div class="fb-box">
           <div class="fb-score">${L(MK.fb.score)}/10</div>
@@ -1896,12 +1927,15 @@
           <p style="margin:4px 0"><b>To improve:</b> ${L(MK.fb.improve)}</p>
           <details><summary>Model answer</summary><p class="ai-text" style="margin:8px 0 0">${L(MK.fb.ideal)}</p></details>
         </div>` : ''}
-        <div class="card">
-          <span class="chip" style="margin:0 0 8px">Question ${MK.scores.length + 1}</span>
-          <div class="ai-q">${esc(MK.q)}</div>
-          <textarea id="mkAns" rows="6" placeholder="Type your answer as you would say it in the interview…" style="margin-top:12px" ${MK.busy ? 'disabled' : ''}>${esc(MK.draft)}</textarea>
-          <button class="btn" data-act="mksubmit" style="margin-top:10px" ${MK.busy ? 'disabled' : ''}>${MK.busy ? 'Evaluating…' : 'Submit answer'}</button>
-        </div>`;
+        `;
+      const video = $('#mkVideo');
+      if (video && MK.stream) { if (video.srcObject !== MK.stream) video.srcObject = MK.stream; if (!MK.faceTask && !MK.gazeTimer && !MK.gazeUnavailable) mkStartGazeCheck(video); }
+      if (MK.finished) {
+        const answerMark = MK.scores.length ? (MK.scores.reduce((a,b)=>a+b,0)/MK.scores.length).toFixed(1) : '0.0';
+        const gazeMark = MK.gazeSamples ? Math.round(10*MK.gazeLooking/MK.gazeSamples) : null;
+        const notes = [...new Set(MK.feedbacks.flatMap(f=>[f.good,f.improve]).filter(Boolean))].slice(0,8);
+        $('#mkroot').innerHTML = `<div class="card"><span class="chip">Interview complete</span><h2 style="margin-top:10px">Your interview review</h2><p class="mut">Marks are coaching indicators from this practice session, not a hiring decision.</p><div class="grid"><div class="card kpi-card"><div class="kpi-label">Answer quality</div><div class="big">${answerMark}<span style="font-size:16px">/10</span></div><span class="mut">Average AI score across ${MK.scores.length} answer${MK.scores.length===1?'':'s'}</span></div><div class="card kpi-card"><div class="kpi-label">Estimated camera gaze</div><div class="big">${gazeMark===null?'Not available':gazeMark+'/10'}</div><span class="mut">${gazeMark===null?'No usable local gaze samples were collected.':'Approximate on-device estimate; lighting, camera angle and accessibility affect it.'}</span></div></div><h3>What went well and what to improve</h3>${notes.length?`<ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:'<p class="mut">Complete at least one answer to get personalized feedback.</p>'}<p class="mut" style="font-size:13px">Eye contact is optional and culturally varied. This estimate is shown separately and does not change your answer score. No video was recorded or sent to the AI.</p><button class="btn" data-act="mkagain">Start another interview</button></div>`;
+      }
     };
 
     const mkCall = async ans => {
@@ -1913,10 +1947,13 @@
         const j = await api('/ai/interview', 'POST', { role: MK.role, kind: MK.kind, history: MK.history });
         MK.history.push({ role: 'assistant', content: JSON.stringify(j) });
         MK.fb = j.feedback || null;
+        if(!MK.feedbacks)MK.feedbacks=[];
+        if(ans!==null&&MK.fb)MK.feedbacks.push(MK.fb);
         if(ans !== null && MK.fb && MK.sessionId){try{await api(`/mock-interviews/${MK.sessionId}/answers`,'POST',{question:answeredQuestion,answer:ans,score:Number(MK.fb.score),feedback:MK.fb})}catch(e){toast('Interview feedback could not be saved: '+e.message)}}
         if (MK.fb && Number.isFinite(+MK.fb.score)) MK.scores.push(+MK.fb.score);
         MK.q = j.next_question || '';
         MK.draft = '';
+        if(MK.q)mkSpeak(MK.q);
       } catch (e) {
         if (ans !== null) MK.history.pop();
         toast(e.message);
@@ -1939,23 +1976,30 @@
       async mkstart() {
         MK.role = $('#mkRole').value;
         MK.kind = $('#mkKind').value;
-        MK.history = []; MK.scores = []; MK.fb = null;MK.sessionId=null;
+        mkStopCamera();MK.role = $('#mkRole').value;
+        MK.history = []; MK.scores = []; MK.feedbacks=[]; MK.fb = null;MK.sessionId=null;MK.gazeSamples=0;MK.gazeLooking=0;MK.faceSeen=0;MK.gazeUnavailable=false;MK.finished=false;
+        if (navigator.mediaDevices?.getUserMedia) { try { MK.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); } catch (e) { toast('Camera unavailable or permission denied. You can continue with audio only.'); } }
         const session=await api('/mock-interviews','POST',{role:MK.role,round:MK.kind});MK.sessionId=session.id;
-        return mkCall(null);
+        const result = await mkCall(null); const video=$('#mkVideo'); if(video&&MK.stream)video.srcObject=MK.stream; return result;
       },
       mksubmit() {
         const v = $('#mkAns').value.trim();
         MK.draft = v;
-        if (v.length < 5) return toast('Write a short answer first');
+        if (v.length < 5) return toast('Record or enter a spoken-answer transcript first');
         return mkCall(v);
       },
+      async mkcamera() { if(MK.stream){MK.stream.getTracks().forEach(t=>t.stop());MK.stream=null;mkDraw();return}try{MK.stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});mkDraw();const video=$('#mkVideo');if(video)video.srcObject=MK.stream}catch(e){toast('Camera permission was denied or no camera was found.')} },
+      mkspeak() { const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return toast('Speech recognition is not supported in this browser. Try Chrome or Edge, or enter your spoken-answer transcript.');const recognition=new SR();recognition.lang='en-IN';recognition.continuous=true;recognition.interimResults=true;let finalText=MK.draft||'';recognition.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const part=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=(finalText?' ':'')+part;else interim+=part}MK.draft=(finalText+(interim?' '+interim:'')).trim();const field=$('#mkAns');if(field)field.value=MK.draft};recognition.onerror=e=>{MK.listening=false;MK.recognition=null;mkDraw();toast(e.error==='not-allowed'?'Allow microphone access to answer aloud.':'Speech recognition stopped. Review the transcript and try again.')} ;recognition.onend=()=>{if(MK.listening){MK.listening=false;MK.recognition=null;mkDraw()}};try{MK.recognition=recognition;MK.listening=true;recognition.start();mkDraw()}catch(e){MK.listening=false;MK.recognition=null;toast('Could not start microphone recognition.')} },
+      mkstop() { if(MK.recognition){MK.listening=false;try{MK.recognition.stop()}catch{}MK.recognition=null}mkDraw() },
+      mkread() { mkSpeak(MK.q) },
       async mkend() {
         const roles = MK.roles;
+        mkStopCamera();if('speechSynthesis'in window)speechSynthesis.cancel();
         if(MK.sessionId)await api(`/mock-interviews/${MK.sessionId}/end`,'PATCH',{}).catch(()=>{});
-        MK = mkNew();
-        MK.roles = roles;
+        MK.finished=true;MK.stream=null;MK.faceTask=null;MK.gazeTimer=null;MK.recognition=null;MK.listening=false;
         mkDraw();
       },
+      async mkagain(){const roles=MK.roles;MK=mkNew();MK.roles=roles;mkDraw()},
       aiexp(b) {
         openAI('Explain this question', { type: 'mcq', id: +b.dataset.id, choice: +b.dataset.choice, mode: 'explain' });
       },
