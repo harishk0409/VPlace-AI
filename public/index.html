@@ -798,14 +798,29 @@
           <button type="button" id="tabUp" role="tab" aria-selected="false">Create account</button>
         </div>
 
+        <section id="forgotPane" hidden>
+          <p class="mut">Enter your account email and we’ll send a secure, time-limited reset link.</p>
+          <label>Email address<input id="forgotEmail" type="email" autocomplete="email" placeholder="name@vitstudent.ac.in"></label>
+          <p id="forgotMsg" role="status"></p>
+          <button type="button" class="btn" id="forgotSend">Send reset link</button>
+          <p class="auth-alt"><button type="button" id="forgotBack">Back to sign in</button></p>
+        </section>
+        <section id="resetPane" hidden>
+          <p class="mut">Choose a new password for your account. Reset links expire after 30 minutes.</p>
+          <label>New password<input id="resetPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters"></label>
+          <label>Confirm new password<input id="resetConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Enter it again"></label>
+          <p id="resetMsg" role="alert"></p>
+          <button type="button" class="btn" id="resetSubmit">Update password</button>
+        </section>
+
         <div id="nf" hidden>
           <label>Full name<input id="n" autocomplete="name" placeholder="e.g. Aarav Sharma"><small class="fe" id="en"></small></label>
           <label>School<select id="school"><option value="">Choose your school</option></select><small class="fe" id="es"></small></label>
           <label>Programme<select id="programme" disabled><option value="">Choose your school first</option></select><small class="fe" id="epg"></small></label>
           <label>Target role<select id="tr"></select></label>
         </div>
-        <label>Email address<input id="e" type="email" autocomplete="email" placeholder="name@vitstudent.ac.in"><small class="fe" id="ee"></small></label>
-        <label>Password
+        <label id="loginEmailLabel">Email address<input id="e" type="email" autocomplete="email" placeholder="name@vitstudent.ac.in"><small class="fe" id="ee"></small></label>
+        <label id="loginPasswordLabel">Password
           <span class="pw">
             <input id="p" type="password" autocomplete="current-password" placeholder="••••••••">
             <button type="button" id="tg" aria-label="Show password">
@@ -814,6 +829,7 @@
           </span>
           <small class="fe" id="ep"></small><small id="ps"></small>
         </label>
+        <p id="forgotLinkWrap" class="auth-alt"><button type="button" id="forgotOpen">Forgot password?</button></p>
 
         <p id="err" role="alert"></p>
         <button class="btn" id="go">Sign in</button>
@@ -834,6 +850,7 @@
   <script>
     const $ = s => document.querySelector(s);
     let T = localStorage.token, U = JSON.parse(localStorage.user || 'null'), reg = false, CH = [], SCHOOL_DATA = {};
+    let authPane = 'login';
 
     // Theme management
     const initTheme = () => {
@@ -851,10 +868,11 @@
     initTheme();
 
     const api = async (p, m = 'GET', b) => {
+      const multipart = b instanceof FormData;
       const r = await fetch('/api' + p, {
         method: m,
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + T },
-        body: b && JSON.stringify(b)
+        headers: { ...(multipart ? {} : { 'Content-Type': 'application/json' }), Authorization: 'Bearer ' + T },
+        body: b && (multipart ? b : JSON.stringify(b))
       });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401 && T) { out(); throw Error(j.error); }
@@ -914,6 +932,9 @@
 
     // Auth Mode Switching
     function setAuthMode(isReg) {
+      authPane = 'login';
+      $('#forgotPane').hidden = true; $('#resetPane').hidden = true;
+      $('#tabIn').hidden = false; $('#tabUp').hidden = false; $('#forgotLinkWrap').hidden = isReg;
       reg = isReg;
       $('#nf').hidden = !reg;
       $('#tabIn').classList.toggle('on', !reg);
@@ -935,6 +956,36 @@
     $('#tabIn').onclick = () => setAuthMode(false);
     $('#tabUp').onclick = () => setAuthMode(true);
     $('#authAltBtn').onclick = () => setAuthMode(!reg);
+    function showAuthPane(name) {
+      authPane = name;
+      const isLogin = name === 'login';
+      $('#forgotPane').hidden = name !== 'forgot'; $('#resetPane').hidden = name !== 'reset';
+      ['nf','loginEmailLabel','loginPasswordLabel','go','err','authAltText','authAltBtn','forgotLinkWrap','tabIn','tabUp'].forEach(id => { if ($('#'+id)) $('#'+id).hidden = !isLogin; });
+      $('#authTitle').textContent = name === 'forgot' ? 'Reset your password' : name === 'reset' ? 'Choose a new password' : 'Welcome back';
+      $('#amsg').hidden = !isLogin;
+      if (name === 'forgot') $('#forgotEmail').value = $('#e').value;
+    }
+    $('#forgotOpen').onclick = () => showAuthPane('forgot');
+    $('#forgotBack').onclick = () => { showAuthPane('login'); setAuthMode(false); };
+    $('#forgotSend').onclick = async () => {
+      const email=$('#forgotEmail').value.trim(),btn=$('#forgotSend');
+      $('#forgotMsg').textContent='';
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ $('#forgotMsg').textContent='Enter a valid email address.'; return; }
+      btn.disabled=true;btn.textContent='Sending…';
+      try{const response=await fetch('/api/password/forgot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Could not send reset email.');$('#forgotMsg').textContent=data.message||'Check your inbox for a reset link.';}
+      catch(e){$('#forgotMsg').textContent=e.message;}
+      finally{btn.disabled=false;btn.textContent='Send reset link';}
+    };
+    $('#resetSubmit').onclick = async () => {
+      const password=$('#resetPassword').value,confirm=$('#resetConfirm').value,btn=$('#resetSubmit'),token=new URLSearchParams(location.search).get('reset');
+      $('#resetMsg').textContent='';
+      if(password.length<8){$('#resetMsg').textContent='Use at least 8 characters.';return;}
+      if(password!==confirm){$('#resetMsg').textContent='The passwords do not match.';return;}
+      btn.disabled=true;btn.textContent='Updating…';
+      try{const response=await fetch('/api/password/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,password})});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Could not reset password.');$('#resetMsg').textContent=data.message;history.replaceState({},'',location.pathname);$('#resetPassword').value='';$('#resetConfirm').value='';setTimeout(()=>{showAuthPane('login');setAuthMode(false);},900);}
+      catch(e){$('#resetMsg').textContent=e.message;}
+      finally{btn.disabled=false;btn.textContent='Update password';}
+    };
 
     const RULES = {
       n: v => v.trim() ? '' : 'Name is required',
@@ -1864,8 +1915,8 @@
     // Live one-on-one AI video interview. Camera stays in the browser; only the
     // student's speech transcript is sent for feedback and saved to history.
     let MK = null;
-    const mkNew = () => ({ role: U.target_role, kind: 'Mixed', history: [], scores: [], q: '', fb: null, busy: false, draft: '', sessionId: null, stream: null, recognition: null, listening: false, faceTask: null, gazeTimer: null, gazeSamples: 0, gazeLooking: 0, faceSeen: 0, finished: false });
-    const mkStopCamera = () => { if (MK?.recognition) { try { MK.recognition.stop(); } catch {} MK.recognition = null; } if (MK?.gazeTimer) { clearInterval(MK.gazeTimer); MK.gazeTimer = null; } if (MK?.faceTask) { try { MK.faceTask.close(); } catch {} MK.faceTask = null; } if (MK?.stream) { MK.stream.getTracks().forEach(t => t.stop()); MK.stream = null; } if (MK) MK.listening = false; };
+    const mkNew = () => ({ role: U.target_role, kind: 'Mixed', history: [], scores: [], q: '', fb: null, busy: false, sessionId: null, stream: null, audioStream: null, recorder: null, audioChunks: [], listening: false, answerStarted: 0, answerSeconds: 0, totalAnswerSeconds: 0, answerWordCount: 0, fillerCount: 0, feedbacks: [], faceTask: null, gazeTimer: null, gazeSamples: 0, gazeLooking: 0, faceSeen: 0, finished: false });
+    const mkStopCamera = () => { if (MK?.recorder && MK.recorder.state!=='inactive') { try { MK.recorder.stop(); } catch {} } if(MK?.audioStream)MK.audioStream.getTracks().forEach(t=>t.stop()); if (MK?.gazeTimer) { clearInterval(MK.gazeTimer); MK.gazeTimer = null; } if (MK?.faceTask) { try { MK.faceTask.close(); } catch {} MK.faceTask = null; } if (MK?.stream) { MK.stream.getTracks().forEach(t => t.stop()); MK.stream = null; } if (MK) { MK.audioStream=null;MK.listening = false; } };
     const mkSpeak = text => { if (!('speechSynthesis' in window) || !text) return; speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text); utterance.rate = .96; speechSynthesis.speak(utterance); };
     const mkStartGazeCheck = async video => {
       try {
@@ -1897,14 +1948,14 @@
       if (!MK.q) {
         $('#mkroot').innerHTML = `
           <div class="card">
-            <h2>Live One-on-One Video Interview<span class="ai-badge">AI</span></h2>
-            <p class="mut" style="margin-bottom:16px">Join a live, interactive practice interview with an AI interviewer. It asks one question at a time, listens to your spoken answer, evaluates it and follows up naturally.</p>
+            <span class="chip">VPLACE INTERVIEW STUDIO</span><h2 style="margin-top:12px">Live technical interview</h2>
+            <p class="mut" style="margin-bottom:18px">A focused one-to-one practice session with an AI interviewer. Speak naturally; get a clear question, realistic follow-ups and concise coaching after each response.</p>
             <div class="grid" style="margin-bottom:12px">
               <label class="field">Role<select id="mkRole">${MK.roles.map(r => `<option ${r === MK.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
               <label class="field">Round<select id="mkKind">${['Mixed', 'Technical', 'HR'].map(k => `<option ${k === MK.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
             </div>
-            <p class="mut" style="font-size:13px">The camera gives you a live self-preview and stays in your browser; no video is recorded or uploaded. Your spoken answer is transcribed for AI coaching and saved as text. Allow camera and microphone access for the full live experience.</p>
-            <button class="btn" data-act="mkstart" ${MK.busy ? 'disabled' : ''}>${MK.busy ? 'Joining…' : 'Join live interview'}</button>
+            <div class="role-item" style="margin:14px 0 18px"><b>Private practice session</b><p class="mut" style="margin:5px 0 0">Video stays on this device. Speech is processed for answer feedback; the transcript is hidden and discarded after scoring. Camera gaze is a separate coaching cue.</p></div>
+            <button class="btn" data-act="mkstart" ${MK.busy ? 'disabled' : ''}>${MK.busy ? 'Preparing your interview…' : 'Enter interview room'}</button>
           </div>`;
         return;
       }
@@ -1912,14 +1963,14 @@
       $('#mkroot').innerHTML = `
           <div class="card">
           <div class="card-header" style="margin-bottom:0">
-            <div><h2 style="margin:0">${esc(MK.role)} · ${esc(MK.kind)}<span class="ai-badge">AI</span></h2>
-              <span class="mut">Live one-on-one session · ${MK.scores.length} answered${avg ? ' · average ' + avg + '/10' : ''}</span></div>
+            <div><span class="chip">LIVE PRACTICE · ${esc(MK.kind.toUpperCase())}</span><h2 style="margin:8px 0 2px">${esc(MK.role)}</h2>
+              <span class="mut">Question ${MK.scores.length + 1} · ${MK.scores.length} completed${avg ? ' · answer average ' + avg + '/10' : ''}</span></div>
             <button class="btn alt" data-act="mkend">End interview</button>
           </div>
         </div>
-        <div class="card" style="display:grid;grid-template-columns:minmax(220px,.85fr) minmax(260px,1.15fr);gap:16px;align-items:start">
-          <div><div style="aspect-ratio:4/3;background:#101820;border-radius:12px;overflow:hidden;display:grid;place-items:center;border:1px solid var(--line)"><video id="mkVideo" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover;${MK.stream?'':'display:none'}"></video><span id="mkCamOff" class="mut" style="color:#fff;${MK.stream?'display:none':''}">Camera is off</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn alt" data-act="mkcamera">${MK.stream?'Turn camera off':'Turn camera on'}</button><button class="btn alt" data-act="mkspeak" ${MK.busy?'disabled':''}>${MK.listening?'Listening…':'Answer aloud'}</button></div><div id="mkSpeechStatus" class="mut" style="font-size:13px;margin-top:7px">${MK.listening?'Listening. Speak clearly, then press Stop answering.':'Your microphone is used only while recording an answer.'}</div>${MK.listening?'<button class="btn" data-act="mkstop" style="margin-top:8px">Stop answering</button>':''}</div>
-          <div><span class="chip" style="margin:0 0 8px">Question ${MK.scores.length + 1}</span><div class="ai-q">${esc(MK.q)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn alt" data-act="mkread">${'Hear question'}</button></div><label class="field" style="margin-top:12px">Speech transcript (review or edit before AI evaluation)<textarea id="mkAns" rows="5" placeholder="Your spoken answer will appear here…" style="margin-top:6px" ${MK.busy||MK.listening?'disabled':''}>${esc(MK.draft)}</textarea></label><button class="btn" data-act="mksubmit" style="margin-top:4px" ${MK.busy||MK.listening?'disabled':''}>${MK.busy ? 'Evaluating spoken answer…' : 'Evaluate answer'}</button></div>
+        <div class="card" style="display:grid;grid-template-columns:minmax(220px,.8fr) minmax(280px,1.2fr);gap:20px;align-items:start">
+          <div><div style="aspect-ratio:4/3;background:linear-gradient(145deg,#1c2935,#101820);border-radius:14px;overflow:hidden;display:grid;place-items:center;border:1px solid var(--line);position:relative"><video id="mkVideo" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover;${MK.stream?'':'display:none'}"></video><span id="mkCamOff" class="mut" style="color:#fff;text-align:center;padding:20px;${MK.stream?'display:none':''}">Camera preview is off<br><small>Enable it for optional gaze coaching</small></span><span class="chip" style="position:absolute;top:10px;left:10px;background:#fff;color:#203246">${MK.stream?'YOU · PREVIEW':'CAMERA OFF'}</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn alt" data-act="mkcamera">${MK.stream?'Camera off':'Enable camera'}</button><button class="btn alt" data-act="mkread">Hear question</button></div><div class="role-item" style="margin-top:14px"><b>${MK.listening?'Your turn — listening':'Interviewer is ready'}</b><p class="mut" style="margin:5px 0 0">${MK.listening?'Speak at a natural pace. Your transcript stays hidden.':'Listen to the question, then start your spoken answer.'}</p>${MK.listening?'<div style="height:4px;background:var(--line);border-radius:4px;margin-top:10px;overflow:hidden"><i style="display:block;width:42%;height:100%;background:var(--pri);animation:mkPulse 1s ease-in-out infinite alternate"></i></div>':''}</div></div>
+          <div><span class="kpi-label">QUESTION ${String(MK.scores.length+1).padStart(2,'0')}</span><div class="ai-q" style="font-size:clamp(20px,2.2vw,28px);line-height:1.35;margin:10px 0 20px">${esc(MK.q)}</div><div style="display:flex;gap:10px;flex-wrap:wrap">${MK.listening?'<button class="btn" data-act="mkstop">Finish answer</button>':`<button class="btn" data-act="mkspeak" ${MK.busy?'disabled':''}>${MK.busy?'Preparing next question…':'Start speaking'}</button>`}</div><p class="mut" style="font-size:13px;margin-top:12px">Audio is sent to Gemini for answer and delivery feedback, then discarded. No transcript is shown or saved.</p></div>
         </div>
         ${MK.fb ? `<div class="fb-box">
           <div class="fb-score">${L(MK.fb.score)}/10</div>
@@ -1932,9 +1983,10 @@
       if (video && MK.stream) { if (video.srcObject !== MK.stream) video.srcObject = MK.stream; if (!MK.faceTask && !MK.gazeTimer && !MK.gazeUnavailable) mkStartGazeCheck(video); }
       if (MK.finished) {
         const answerMark = MK.scores.length ? (MK.scores.reduce((a,b)=>a+b,0)/MK.scores.length).toFixed(1) : '0.0';
-        const gazeMark = MK.gazeSamples ? Math.round(10*MK.gazeLooking/MK.gazeSamples) : null;
-        const notes = [...new Set(MK.feedbacks.flatMap(f=>[f.good,f.improve]).filter(Boolean))].slice(0,8);
-        $('#mkroot').innerHTML = `<div class="card"><span class="chip">Interview complete</span><h2 style="margin-top:10px">Your interview review</h2><p class="mut">Marks are coaching indicators from this practice session, not a hiring decision.</p><div class="grid"><div class="card kpi-card"><div class="kpi-label">Answer quality</div><div class="big">${answerMark}<span style="font-size:16px">/10</span></div><span class="mut">Average AI score across ${MK.scores.length} answer${MK.scores.length===1?'':'s'}</span></div><div class="card kpi-card"><div class="kpi-label">Estimated camera gaze</div><div class="big">${gazeMark===null?'Not available':gazeMark+'/10'}</div><span class="mut">${gazeMark===null?'No usable local gaze samples were collected.':'Approximate on-device estimate; lighting, camera angle and accessibility affect it.'}</span></div></div><h3>What went well and what to improve</h3>${notes.length?`<ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:'<p class="mut">Complete at least one answer to get personalized feedback.</p>'}<p class="mut" style="font-size:13px">Eye contact is optional and culturally varied. This estimate is shown separately and does not change your answer score. No video was recorded or sent to the AI.</p><button class="btn" data-act="mkagain">Start another interview</button></div>`;
+        const gazeMark = MK.faceSeen ? Math.round(10*MK.gazeLooking/MK.faceSeen) : null;
+        const notes = [...new Set(MK.feedbacks.flatMap(f=>[f.good,f.improve,f.delivery]).filter(Boolean))].slice(0,9);
+        const wpm=MK.totalAnswerSeconds?Math.round(60*MK.answerWordCount/MK.totalAnswerSeconds):null;
+        $('#mkroot').innerHTML = `<div class="card"><span class="chip">SESSION COMPLETE</span><h2 style="margin-top:10px">Interview debrief</h2><p class="mut">Answer marks reflect content. Delivery observations are separate coaching cues and do not change the answer score.</p><div class="grid"><div class="card kpi-card"><div class="kpi-label">Answer quality</div><div class="big">${answerMark}<span style="font-size:16px">/10</span></div><span class="mut">Average AI score · ${MK.scores.length} answers</span></div><div class="card kpi-card"><div class="kpi-label">Speaking pace</div><div class="big" style="font-size:24px">${wpm===null?'Not available':wpm+' wpm'}</div><span class="mut">Approximate from private transcript and answer duration</span></div><div class="card kpi-card"><div class="kpi-label">Camera gaze cue</div><div class="big">${gazeMark===null?'N/A':gazeMark+'/10'}</div><span class="mut">Approximate on-device estimate</span></div><div class="card kpi-card"><div class="kpi-label">Filler words</div><div class="big">${MK.fillerCount||0}</div><span class="mut">Detected in private transcript</span></div></div><h3>What went well and what to improve</h3>${notes.length?`<ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:'<p class="mut">Complete at least one answer to get personalized feedback.</p>'}<div class="role-item"><b>Next practice tip</b><p class="mut" style="margin:5px 0 0">Structure each answer: state your point, explain the reasoning, then give a concrete example or result. Pause briefly between ideas instead of rushing.</p></div><p class="mut" style="font-size:12px;margin-top:12px">Gaze varies with lighting, camera placement, culture and accessibility. It is not a measure of confidence, honesty or ability. Webcam video is not recorded or sent to AI.</p><button class="btn" data-act="mkagain">Start another interview</button></div>`;
       }
     };
 
@@ -1949,7 +2001,7 @@
         MK.fb = j.feedback || null;
         if(!MK.feedbacks)MK.feedbacks=[];
         if(ans!==null&&MK.fb)MK.feedbacks.push(MK.fb);
-        if(ans !== null && MK.fb && MK.sessionId){try{await api(`/mock-interviews/${MK.sessionId}/answers`,'POST',{question:answeredQuestion,answer:ans,score:Number(MK.fb.score),feedback:MK.fb})}catch(e){toast('Interview feedback could not be saved: '+e.message)}}
+        if(ans !== null && MK.fb && MK.sessionId){try{await api(`/mock-interviews/${MK.sessionId}/answers`,'POST',{question:answeredQuestion,answer:'[Spoken response; transcript discarded]',score:Number(MK.fb.score),feedback:MK.fb})}catch(e){toast('Interview feedback could not be saved: '+e.message)}}
         if (MK.fb && Number.isFinite(+MK.fb.score)) MK.scores.push(+MK.fb.score);
         MK.q = j.next_question || '';
         MK.draft = '';
@@ -1960,6 +2012,11 @@
       }
       MK.busy = false;
       mkDraw();
+    };
+
+    const mkAudioCall = async blob => {
+      const question=MK.q,seconds=Math.max(1,Math.round((Date.now()-MK.answerStarted)/1000));MK.totalAnswerSeconds+=seconds;MK.busy=true;mkDraw();
+      try{const form=new FormData();form.append('answer',blob,'spoken-answer.webm');form.append('role',MK.role);form.append('kind',MK.kind);form.append('question',question);form.append('history',JSON.stringify(MK.history.slice(-12)));const result=await api('/ai/interview/audio','POST',form),f=result.feedback||{};MK.fb=f;MK.feedbacks.push(f);MK.scores.push(Number(f.score)||0);MK.answerWordCount+=Number(result.word_count)||0;MK.fillerCount+=Number(result.filler_count)||0;if(MK.sessionId)await api(`/mock-interviews/${MK.sessionId}/answers`,'POST',{question,answer:'[Spoken response; audio and transcript discarded]',score:Number(f.score)||0,feedback:{...f,improve:[f.improve,f.delivery].filter(Boolean).join(' Speech delivery: ')}});MK.history.push({role:'user',content:'[Candidate answered aloud; audio and transcript are not retained.]'},{role:'assistant',content:JSON.stringify({feedback:f,next_question:result.next_question})});MK.q=result.next_question||'';if(MK.q)mkSpeak(MK.q)}catch(e){toast(e.message||'Could not evaluate the spoken answer. Check your connection and try again.')}MK.busy=false;mkDraw();
     };
 
     V.mock = async function () {
@@ -1977,20 +2034,15 @@
         MK.role = $('#mkRole').value;
         MK.kind = $('#mkKind').value;
         mkStopCamera();MK.role = $('#mkRole').value;
-        MK.history = []; MK.scores = []; MK.feedbacks=[]; MK.fb = null;MK.sessionId=null;MK.gazeSamples=0;MK.gazeLooking=0;MK.faceSeen=0;MK.gazeUnavailable=false;MK.finished=false;
+        MK.history = []; MK.scores = []; MK.feedbacks=[]; MK.fb = null;MK.sessionId=null;MK.gazeSamples=0;MK.gazeLooking=0;MK.faceSeen=0;MK.answerSeconds=0;MK.totalAnswerSeconds=0;MK.answerWordCount=0;MK.fillerCount=0;MK.gazeUnavailable=false;MK.finished=false;
         if (navigator.mediaDevices?.getUserMedia) { try { MK.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); } catch (e) { toast('Camera unavailable or permission denied. You can continue with audio only.'); } }
         const session=await api('/mock-interviews','POST',{role:MK.role,round:MK.kind});MK.sessionId=session.id;
         const result = await mkCall(null); const video=$('#mkVideo'); if(video&&MK.stream)video.srcObject=MK.stream; return result;
       },
-      mksubmit() {
-        const v = $('#mkAns').value.trim();
-        MK.draft = v;
-        if (v.length < 5) return toast('Record or enter a spoken-answer transcript first');
-        return mkCall(v);
-      },
+      mksubmit() { toast('Use Start speaking to record your answer.'); },
       async mkcamera() { if(MK.stream){MK.stream.getTracks().forEach(t=>t.stop());MK.stream=null;mkDraw();return}try{MK.stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});mkDraw();const video=$('#mkVideo');if(video)video.srcObject=MK.stream}catch(e){toast('Camera permission was denied or no camera was found.')} },
-      mkspeak() { const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return toast('Speech recognition is not supported in this browser. Try Chrome or Edge, or enter your spoken-answer transcript.');const recognition=new SR();recognition.lang='en-IN';recognition.continuous=true;recognition.interimResults=true;let finalText=MK.draft||'';recognition.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const part=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=(finalText?' ':'')+part;else interim+=part}MK.draft=(finalText+(interim?' '+interim:'')).trim();const field=$('#mkAns');if(field)field.value=MK.draft};recognition.onerror=e=>{MK.listening=false;MK.recognition=null;mkDraw();toast(e.error==='not-allowed'?'Allow microphone access to answer aloud.':'Speech recognition stopped. Review the transcript and try again.')} ;recognition.onend=()=>{if(MK.listening){MK.listening=false;MK.recognition=null;mkDraw()}};try{MK.recognition=recognition;MK.listening=true;recognition.start();mkDraw()}catch(e){MK.listening=false;MK.recognition=null;toast('Could not start microphone recognition.')} },
-      mkstop() { if(MK.recognition){MK.listening=false;try{MK.recognition.stop()}catch{}MK.recognition=null}mkDraw() },
+      async mkspeak() { if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return toast('Audio recording is unavailable in this browser. Try a current Chrome or Edge browser.');try{MK.audioStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});const type=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t));MK.recorder=new MediaRecorder(MK.audioStream,type?{mimeType:type}:undefined);MK.audioChunks=[];MK.recorder.ondataavailable=e=>{if(e.data?.size)MK.audioChunks.push(e.data)};MK.recorder.onstop=async()=>{MK.audioStream?.getTracks().forEach(t=>t.stop());MK.audioStream=null;const blob=new Blob(MK.audioChunks,{type:MK.recorder.mimeType||'audio/webm'});MK.recorder=null;MK.listening=false;if(blob.size<1500){mkDraw();return toast('No clear speech was captured. Check the selected microphone and try again.')}await mkAudioCall(blob)};MK.answerStarted=Date.now();MK.listening=true;MK.recorder.start(500);mkDraw()}catch(e){MK.listening=false;MK.audioStream?.getTracks().forEach(t=>t.stop());MK.audioStream=null;toast(e.name==='NotAllowedError'?'Allow microphone access in your browser, then try again.':'Could not start microphone recording. Check your browser and microphone settings.')} },
+      mkstop() { if(MK.recorder&&MK.recorder.state!=='inactive')MK.recorder.stop(); },
       mkread() { mkSpeak(MK.q) },
       async mkend() {
         const roles = MK.roles;
@@ -2076,8 +2128,10 @@
     boot = async function () { await _boot(); coachSync(); };
 
     boot();
+    if(new URLSearchParams(location.search).has('reset')) showAuthPane('reset');
   </script>
   <script src="engine-ui.js"></script>
   <script src="admin-mode.js"></script>
+  <script src="video-interview.js"></script>
 </body>
 </html>

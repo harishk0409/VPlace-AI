@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS video_sessions(id serial PRIMARY KEY,user_id int REFERENCES users ON DELETE CASCADE,role text,kind text,duration_s int,delivery jsonb,flags jsonb,evaluation jsonb,transcript jsonb,created_at timestamptz DEFAULT now());

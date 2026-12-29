@@ -1,5 +1,6 @@
 try{const o=require('dotenv').config({override:true});if(o.error)console.log('[env] No .env file found in',process.cwd())}catch{console.log('[env] dotenv is not installed. Run: npm install dotenv')}
-const express=require('express'),{Pool}=require('pg'),bcrypt=require('bcryptjs'),jwt=require('jsonwebtoken');
+const express=require('express'),{Pool}=require('pg'),bcrypt=require('bcryptjs'),jwt=require('jsonwebtoken'),crypto=require('node:crypto');
+const nodemailer=require('nodemailer');
 const multer=require('multer'),pdfParse=require('pdf-parse'),mammoth=require('mammoth');
 const SCHOOLS=require('./schools');
 let anthropic=null;
@@ -72,6 +73,43 @@ app.put('/api/profile',auth,wrap(async(q,r)=>{const name=String(q.body.name||'')
 app.post('/api/login',wrap(async(q,r)=>{const u=(await db.query('select * from users where email=lower($1)',[q.body.email||''])).rows[0];
  if(!u)return r.status(401).json({error:"User doesn't exist",code:'no_user'});
  if(!await bcrypt.compare(q.body.password||'',u.pw))return r.status(401).json({error:'Wrong email or password'});r.json(sess(u))}));
+app.post('/api/password/forgot',wrap(async(q,r)=>{
+ const email=String(q.body.email||'').trim().toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))return r.status(400).json({error:'Enter a valid email address'});
+ const u=(await db.query('select id,email,name from users where email=$1',[email])).rows[0];
+ if(!u)return r.json({ok:true,message:'If an account exists for that email, a reset link will arrive shortly.'});
+ const recent=await db.query("select count(*)::int n from password_reset_tokens where user_id=$1 and created_at>now()-interval '1 hour'",[u.id]);
+ if(recent.rows[0].n>=3)return r.json({ok:true,message:'If an account exists for that email, a reset link will arrive shortly.'});
+ const {SMTP_HOST,SMTP_USER,SMTP_PASS}=process.env;
+ if(!(SMTP_HOST&&SMTP_USER&&SMTP_PASS))return r.status(503).json({error:'Password reset email is not configured yet. Contact the administrator.'});
+ const token=crypto.randomBytes(32).toString('base64url'),tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+ await db.query('update password_reset_tokens set used_at=now() where user_id=$1 and used_at is null',[u.id]);
+ await db.query("insert into password_reset_tokens(user_id,token_hash,expires_at) values($1,$2,now()+interval '30 minutes')",[u.id,tokenHash]);
+ const port=+(process.env.SMTP_PORT||465),mail=nodemailer.createTransport({host:SMTP_HOST,port,secure:port===465,auth:{user:SMTP_USER,pass:SMTP_PASS}});
+ const configuredBase=process.env.PUBLIC_APP_URL||(process.env.VERCEL_URL?`https://${process.env.VERCEL_URL}`:null);
+ const base=String(configuredBase||((q.get('x-forwarded-proto')||q.protocol)+'://'+q.get('host'))).replace(/\/+$/,'');
+ const link=base+'/?reset='+encodeURIComponent(token);
+ try{await mail.sendMail({from:process.env.MAIL_FROM||(process.env.SMTP_USER?`VPlace AI <${process.env.SMTP_USER}>`:undefined),to:u.email,subject:'Reset your VPlace AI password',text:`Hello ${u.name},\n\nWe received a request to reset your VPlace AI password. Use this link within 30 minutes:\n${link}\n\nIf you did not request this, you can ignore this email.`,html:`<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#172b3c"><h2>Reset your VPlace AI password</h2><p>Hello ${String(u.name).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))},</p><p>Use the button below to choose a new password. This link expires in 30 minutes and can only be used once.</p><p><a href="${link}" style="display:inline-block;background:#385b7b;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Reset password</a></p><p>If you did not request this, you can ignore this email.</p></div>`});}
+ catch(e){await db.query('delete from password_reset_tokens where token_hash=$1',[tokenHash]);throw e}
+ r.json({ok:true,message:'If an account exists for that email, a reset link will arrive shortly.'});
+}));
+app.post('/api/password/reset',wrap(async(q,r)=>{
+ const token=String(q.body.token||''),password=String(q.body.password||'');
+ if(token.length<40||token.length>100)return r.status(400).json({error:'This reset link is invalid or expired. Request a new one.'});
+ if(password.length<8)return r.status(400).json({error:'Use at least 8 characters for your new password.'});
+ const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+ const client=await db.connect();
+ try{
+  await client.query('begin');
+  const result=await client.query('select user_id from password_reset_tokens where token_hash=$1 and used_at is null and expires_at>now() for update',[tokenHash]);
+  if(!result.rowCount){await client.query('rollback');return r.status(400).json({error:'This reset link is invalid or expired. Request a new one.'})}
+  const hash=await bcrypt.hash(password,12),userId=result.rows[0].user_id;
+  await client.query('update users set pw=$1 where id=$2',[hash,userId]);
+  await client.query('update password_reset_tokens set used_at=now() where user_id=$1 and used_at is null',[userId]);
+  await client.query('commit');
+ }catch(e){await client.query('rollback');throw e}finally{client.release()}
+ r.json({ok:true,message:'Your password has been updated. Sign in with your new password.'});
+}));
 app.put('/api/role',auth,wrap(async(q,r)=>{if(ROLES[q.body.role])await db.query('update users set target_role=$1 where id=$2',[q.body.role,q.uid]);r.json({ok:1})}));
 app.get('/api/roleslist',(q,r)=>r.json(Object.keys(ROLES)));
 const SAVED_TABLE={coding:'problems',aptitude:'mcq',interview:'interview'};
@@ -320,11 +358,33 @@ app.post('/api/ai/interview',auth,aiGate,wrap(async(q,r)=>{
  const history=clean(q.body.history,24),start=!history.length;
  const sys=`You are a friendly but rigorous campus-placement interviewer for a ${role} fresher. Interview type: ${kind}.
 Ask ONE question at a time, suited to an Indian engineering student. Increase difficulty gradually and use follow-ups when an answer is shallow.
+Evaluate each spoken-answer transcript for technical correctness, relevance, structure, specificity and completeness. Score answer content only; do not infer confidence, personality, honesty or competence from appearance or voice.
 Reply with ONLY valid JSON: {"feedback":null or {"score":1-10,"good":"","improve":"","ideal":"a short model answer"},"next_question":""}.
 On the first turn feedback is null. After each candidate answer, give honest feedback on the previous answer, then ask the next question.`;
  const first={role:'user',content:'Start the interview.'};
  try{const t=await ask(sys,start?[first]:history[0].role==='assistant'?[first,...history]:history,900,true);
   r.json(asJSON(t))}catch(e){aiFail(r,e)}}));
+
+// Audio-only answer evaluation. Raw audio is held in memory for this request,
+// passed to Gemini for scoring, and never stored in the application database.
+app.post('/api/ai/interview/audio',auth,upload.single('answer'),wrap(async(q,r)=>{
+ if(!GEMINI)return r.status(503).json({error:'Direct audio interview evaluation needs GEMINI_API_KEY configured.'});
+ if(!q.file)return r.status(400).json({error:'No microphone audio was received.'});
+ if(q.file.size>5*1024*1024)return r.status(413).json({error:'Answer audio is over 5 MB. Keep each response under about one minute.'});
+ const role=ROLES[q.body.role]?q.body.role:'Software Engineer',kind=['Technical','HR','Mixed'].includes(q.body.kind)?q.body.kind:'Mixed',question=String(q.body.question||'').slice(0,3000);
+ let history=[];try{history=clean(JSON.parse(q.body.history||'[]'),12)}catch{}
+ const mime=['audio/webm','audio/mp4','audio/ogg','audio/wav'].find(x=>String(q.file.mimetype||'').startsWith(x))||'audio/webm';
+ const system=`You are a professional one-on-one campus placement interviewer for a ${role} fresher. Interview type: ${kind}. Evaluate the candidate's spoken answer to the supplied question. Score answer content only from 0 to 10 using correctness, relevance, structure, specificity and completeness. Separately describe observable audio delivery such as pace, pauses, audibility, clarity and filler words. Never infer confidence, honesty, personality, emotion, intelligence or employability from voice. Give one concise strength, one actionable improvement and a short model answer. Then ask one realistic next question and adapt it to the answer. Return only JSON: {"feedback":{"score":0,"good":"","improve":"","ideal":"","delivery":""},"next_question":"","word_count":0,"filler_count":0}. Do not return a transcript.`;
+ const model=process.env.GEMINI_MODEL||'gemini-2.5-flash';
+ const contents=[...history.map(x=>({role:x.role==='assistant'?'model':'user',parts:[{text:x.content}]})),{role:'user',parts:[{text:`Current interview question: ${question}\nEvaluate the attached spoken answer. Previous interview context is included above.`},{inlineData:{mimeType:mime,data:q.file.buffer.toString('base64')}}]}];
+ try{
+  const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':GEMINI},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:{responseMimeType:'application/json',maxOutputTokens:1200,temperature:.35}})});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error?.message||`Gemini audio request failed (${response.status})`);
+  const raw=data.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('').trim();if(!raw)throw Error('Gemini returned no audio feedback. Try a shorter answer.');
+  const result=asJSON(raw);if(!result.feedback||!Number.isFinite(Number(result.feedback.score)))throw Error('Gemini returned an invalid interview score.');
+  result.feedback.score=Math.max(0,Math.min(10,Number(result.feedback.score)));result.feedback.delivery=String(result.feedback.delivery||'');result.word_count=Math.max(0,Math.min(2000,Number(result.word_count)||0));result.filler_count=Math.max(0,Math.min(200,Number(result.filler_count)||0));r.json(result);
+ }catch(e){console.error('[interview-audio] evaluation failed:',e.message);r.status(502).json({error:'Could not evaluate this recording. Check the AI key, connection and audio format, then try again.'})}
+}));
 
 // Explain an MCQ, give a nudge, or answer a follow-up. Answer text comes from the DB, never from the client.
 app.post('/api/ai/explain',auth,aiGate,wrap(async(q,r)=>{
@@ -359,6 +419,7 @@ Help with coding, aptitude, interviews, resumes and career questions. Keep answe
  try{r.json({reply:await ask(sys,messages,800)})}catch(e){aiFail(r,e)}}));
 app.get('/api/ai/status',auth,(q,r)=>r.json({on:aiOn()}));
 require('./engine')({app,db,auth,wrap,ROLES});
+require('./video')({app,db,auth,wrap,ask,asJSON,aiOn});
 const emailReports=require('./email-reports')(db);
 // Vercel Cron invokes these endpoints once per scheduled report; the secret
 // prevents external callers from triggering bulk email sends.
@@ -370,5 +431,5 @@ app.get('/api/cron/reports/:kind',wrap(async(q,r)=>{
  if(!result.enabled)return r.status(503).json({error:'Email is not configured'});
  r.json(result);
 }));
-require('./public/admin-tools')(app,{db,auth,wrap,emailReports,aiOn,ask,asJSON});
+require('./admin-tools')(app,{db,auth,wrap,emailReports,aiOn,ask,asJSON});
 app.listen(process.env.PORT||3000,()=>{console.log('http://localhost:'+(process.env.PORT||3000));console.log('[ai] provider:',GEMINI?'Gemini ('+(process.env.GEMINI_MODEL||'gemini-3.5-flash')+')':anthropic?'Claude':'OFF (no GEMINI_API_KEY found)')});

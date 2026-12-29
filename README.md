@@ -15,7 +15,7 @@ docker compose up --build
 
 Open [http://localhost:3000](http://localhost:3000), create a student account, and start from the dashboard. The app and PostgreSQL run as separate Compose services. The app waits for database health before it starts. Check the connection at [http://localhost:3000/api/health](http://localhost:3000/api/health).
 
-The first database start loads `schema.sql`, then migrations `002` through `019` in order. PostgreSQL keeps data in the `pgdata` volume, so later starts do not reload seed data. The app safely reapplies migrations `010` through `021` at startup for existing databases. Migrations `012`, `013` and `015` expand practice content; `014` adds saved-practice and application follow-up storage; `016` stores AI mock-interview sessions and feedback; `017` stores each student's announcement read status; `018` adds per-student scheduled-email preferences; `019` stores agent plans and task status; `020` stores each student's private company and job-description readiness target; `021` stores admin-only student coaching notes and follow-ups.
+The first database start loads `schema.sql`, then migrations `002` through `023` in order. PostgreSQL keeps data in the `pgdata` volume, so later starts do not reload seed data. The app safely reapplies migrations `010` through `023` at startup for existing databases. Migrations `012`, `013` and `015` expand practice content; `014` adds saved-practice and application follow-up storage; `016` stores AI mock-interview sessions and feedback; `017` stores each student's announcement read status; `018` adds per-student scheduled-email preferences; `019` stores agent plans and task status; `020` stores each student's private company and job-description readiness target; `021` stores admin-only student coaching notes and follow-ups; `022` stores password-reset tokens; `023` stores video-interview sessions and reports.
 
 ### Suggested 3-minute judge walkthrough
 
@@ -113,7 +113,7 @@ node scripts/bootstrap-render-db.js
 Remove-Item Env:DATABASE_URL
 ```
 
-The initializer applies `schema.sql` and migrations `002` through `021` in one transaction, and refuses to run if `public.users` already exists. Do not run it against a database containing data.
+The initializer applies `schema.sql` and migrations `002` through `023` in one transaction, and refuses to run if `public.users` already exists. Do not run it against a database containing data.
 
 In Vercel, import the GitHub repository and configure these environment variables for Production:
 
@@ -152,7 +152,7 @@ Email reports stay disabled until all required SMTP fields are present. Do not c
 
 ## Local development
 
-For a local Node.js process, start PostgreSQL with `docker compose up -d db`, install packages with `npm install`, and run `npm start`. `npm start` safely applies the account, programme and practice content migrations before starting the server.
+For a local Node.js process, start PostgreSQL with `docker compose up -d db`, install packages with `npm install`, and run `npm start`. `npm start` safely applies account, programme, practice content, password-reset and video-interview migrations before starting the server.
 
 ## Architecture
 
